@@ -4,7 +4,6 @@ import asyncio
 import json
 import logging
 from typing import Any
-from uuid import uuid4
 
 # 配置日志
 logging.basicConfig(level=logging.INFO)
@@ -12,6 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 # ============= Mock 对象 =============
+
 
 class MockLLMClient:
     """Mock LLM 客户端用于测试."""
@@ -24,28 +24,30 @@ class MockLLMClient:
         """模拟 LLM 响应（返回字符串）."""
         # 模拟事实抽取
         if any("提取" in msg.get("content", "") for msg in messages):
-            return json.dumps({
-                "facts": [
-                    {
-                        "text": "用户喜欢 Python 编程",
-                        "confidence": 0.95,
-                        "category": "preference"
-                    },
-                    {
-                        "text": "用户使用 FastAPI 构建 API",
-                        "confidence": 0.9,
-                        "category": "knowledge"
-                    }
-                ]
-            }, ensure_ascii=False)
+            return json.dumps(
+                {
+                    "facts": [
+                        {
+                            "text": "用户喜欢 Python 编程",
+                            "confidence": 0.95,
+                            "category": "preference",
+                        },
+                        {
+                            "text": "用户使用 FastAPI 构建 API",
+                            "confidence": 0.9,
+                            "category": "knowledge",
+                        },
+                    ]
+                },
+                ensure_ascii=False,
+            )
 
         # 模拟记忆决策
         if any("决定" in msg.get("content", "") for msg in messages):
-            return json.dumps({
-                "type": "ADD",
-                "text": "用户喜欢 Python",
-                "reason": "新增重要信息"
-            }, ensure_ascii=False)
+            return json.dumps(
+                {"type": "ADD", "text": "用户喜欢 Python", "reason": "新增重要信息"},
+                ensure_ascii=False,
+            )
 
         return "{}"
 
@@ -58,6 +60,7 @@ class MockEmbeddingModel:
         # 为了测试，返回一个简单的向量
         # 使用文本长度作为种子，确保相同文本返回相同向量
         import hashlib
+
         hash_val = int(hashlib.md5(text.encode()).hexdigest(), 16)
 
         # 生成 1536 维向量（OpenAI embedding 标准维度）
@@ -71,6 +74,7 @@ class MockEmbeddingModel:
 
 
 # ============= 测试函数 =============
+
 
 async def test_basic_config():
     """测试配置类."""
@@ -88,7 +92,7 @@ async def test_basic_config():
         enable_fact_extraction=True,
     )
 
-    logger.info(f"✅ 配置创建成功")
+    logger.info("✅ 配置创建成功")
     logger.info(f"   - 短期记忆类型: {config.short_term_type}")
     logger.info(f"   - 最大消息数: {config.short_term_max_messages}")
     logger.info(f"   - Embedding 维度: {config.embedding_dimensions}")
@@ -126,9 +130,7 @@ async def test_short_term_memory():
         logger.info(f"   - [{msg.role}] {msg.content[:30]}...")
 
     # 测试自动淘汰
-    more_messages = [
-        {"role": "user", "content": f"消息 {i}"} for i in range(5, 10)
-    ]
+    more_messages = [{"role": "user", "content": f"消息 {i}"} for i in range(5, 10)]
     await store.add_messages(user_id, more_messages)
 
     all_messages = await store.get_recent(user_id)
@@ -168,7 +170,6 @@ async def test_llm_extractor():
         logger.info(f"   - [{fact.category}] {fact.text} (置信度: {fact.confidence})")
 
     # 测试记忆决策
-    from app.agents.memory_v2.models import MemoryAction
 
     action = await extractor.decide_action(
         new_fact="用户喜欢 Python",

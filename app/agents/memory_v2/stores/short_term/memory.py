@@ -3,7 +3,6 @@
 import logging
 from collections import deque
 from datetime import datetime
-from typing import Optional
 
 from app.agents.memory_v2.models import Message
 
@@ -66,15 +65,13 @@ class InMemoryShortTermStore:
                 logger.error(f"Failed to add message: {e}")
                 continue
 
-        logger.info(
-            f"Added {added_count} messages to short-term memory for user {user_id}"
-        )
+        logger.info(f"Added {added_count} messages to short-term memory for user {user_id}")
         return added_count
 
     async def get_recent(
         self,
         user_id: str,
-        limit: Optional[int] = None,
+        limit: int | None = None,
     ) -> list[Message]:
         """
         获取最近的消息.
@@ -99,7 +96,7 @@ class InMemoryShortTermStore:
     async def get_recent_as_dicts(
         self,
         user_id: str,
-        limit: Optional[int] = None,
+        limit: int | None = None,
     ) -> list[dict[str, str]]:
         """
         获取最近的消息（字典格式）.
@@ -112,10 +109,7 @@ class InMemoryShortTermStore:
             消息字典列表
         """
         messages = await self.get_recent(user_id, limit)
-        return [
-            {"role": msg.role, "content": msg.content}
-            for msg in messages
-        ]
+        return [{"role": msg.role, "content": msg.content} for msg in messages]
 
     async def clear(self, user_id: str) -> None:
         """

@@ -20,19 +20,19 @@ async def test_chat_agent():
 
     # 加载配置
     settings = Settings()
-    print(f"\n✅ 配置加载成功")
+    print("\n✅ 配置加载成功")
     print(f"   - 模型: {settings.default_model}")
     print(f"   - API Key: {settings.deepseek_api_key[:10]}...")
 
     # 创建并初始化 Agent
-    print(f"\n🔧 初始化 ChatAgent...")
+    print("\n🔧 初始化 ChatAgent...")
     agent = ChatAgent(settings)
     await agent.initialize()
-    print(f"✅ ChatAgent 初始化成功")
+    print("✅ ChatAgent 初始化成功")
 
     try:
         # 测试1: 简单对话
-        print(f"\n📝 测试1: 简单对话")
+        print("\n📝 测试1: 简单对话")
         user_message = "你好，请用一句话介绍你自己"
         print(f"   用户: {user_message}")
 
@@ -41,13 +41,15 @@ async def test_chat_agent():
         print(f"   助手: {response}")
         print(f"   模型: {model_used}")
         if usage:
-            print(f"   使用: {usage.prompt_tokens}+{usage.completion_tokens}={usage.total_tokens} tokens")
+            print(
+                f"   使用: {usage.prompt_tokens}+{usage.completion_tokens}={usage.total_tokens} tokens"
+            )
 
         # 测试2: 流式对话
-        print(f"\n📝 测试2: 流式响应")
+        print("\n📝 测试2: 流式响应")
         user_message = "用3个词描述 Python"
         print(f"   用户: {user_message}")
-        print(f"   助手: ", end="", flush=True)
+        print("   助手: ", end="", flush=True)
 
         full_response = []
         # 直接调用 _execute_stream 获取异步生成器
@@ -58,32 +60,33 @@ async def test_chat_agent():
         print()  # 换行
 
         # 测试3: 对话历史
-        print(f"\n📝 测试3: 对话历史")
+        print("\n📝 测试3: 对话历史")
         history = agent.get_history()
         print(f"   历史记录数: {len(history)} 条消息")
         if history:
-            print(f"   最后一轮:")
+            print("   最后一轮:")
             print(f"     - 用户: {history[-2].content[:50]}...")
             print(f"     - 助手: {history[-1].content[:50]}...")
 
-        print(f"\n✅ 所有测试通过！")
+        print("\n✅ 所有测试通过！")
 
     finally:
         # 清理资源
         await agent.cleanup()
-        print(f"\n🧹 资源清理完成")
+        print("\n🧹 资源清理完成")
 
 
 async def main():
     """主函数."""
     try:
         await test_chat_agent()
-        print(f"\n" + "=" * 60)
+        print("\n" + "=" * 60)
         print("🎉 Agno 2.0+ 集成测试成功！")
         print("=" * 60)
     except Exception as e:
         print(f"\n❌ 测试失败: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)
 

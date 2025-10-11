@@ -1,9 +1,9 @@
 """记忆管理模块（借鉴 mem0 的工厂模式设计）."""
 
 from app.agents.memory.base import MemoryStoreBase
-from app.agents.memory.config import MemoryConfig
 from app.agents.memory.in_memory import InMemoryStore
 from app.agents.memory.sqlite_store import SQLiteMemoryStore
+from app.config import MemoryConfig
 
 
 def create_memory_store(config: MemoryConfig) -> MemoryStoreBase:

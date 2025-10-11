@@ -47,9 +47,7 @@ class LLMService:
         if self.settings.anthropic_api_key:
             os.environ["ANTHROPIC_API_KEY"] = self.settings.anthropic_api_key
 
-    def _prepare_messages(
-        self, user_message: str, history: list[Message]
-    ) -> list[dict[str, str]]:
+    def _prepare_messages(self, user_message: str, history: list[Message]) -> list[dict[str, str]]:
         """准备消息列表."""
         messages = [{"role": msg.role, "content": msg.content} for msg in history]
         messages.append({"role": "user", "content": user_message})
@@ -64,9 +62,7 @@ class LLMService:
         """获取模型参数."""
         return {
             "model": model or self.settings.default_model,
-            "temperature": temperature
-            if temperature is not None
-            else self.settings.temperature,
+            "temperature": temperature if temperature is not None else self.settings.temperature,
             "max_tokens": max_tokens or self.settings.max_tokens,
             "timeout": self.settings.litellm_timeout,
         }

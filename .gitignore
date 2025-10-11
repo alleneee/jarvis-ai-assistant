@@ -82,6 +82,51 @@ site/
 # Ruff
 .ruff_cache/
 
+# AI Models (语音模型、嵌入模型等)
+# 忽略 models 目录下的所有内容
+models/*
+# 但保留文档和目录结构
+!models/README.md
+!models/.gitkeep
+!models/*/
+!models/*/.gitkeep
+!models/*/*/
+!models/*/*/.gitkeep
+
+# 全局忽略所有模型文件扩展名
+*.pth
+*.pt
+*.onnx
+*.pb
+*.h5
+*.safetensors
+*.bin
+*.ckpt
+*.model
+*.weights
+
+# 忽略模型配置和元数据文件
+models/**/*.json
+models/**/*.yaml
+models/**/*.yml
+models/**/*.txt
+models/*/*.md
+models/*/*/*.md
+models/**/config.*
+models/**/configuration.*
+
+# 忽略模型示例和测试文件
+models/**/samples/
+models/**/examples/
+models/**/tests/
+
+# 忽略模型相关的其他文件
+models/**/.msc
+models/**/.mv
+models/**/voices/*.wav
+models/**/voices/*.mp3
+models/**/voices/*.flac
+
 # MacOS
 .DS_Store
 .AppleDouble

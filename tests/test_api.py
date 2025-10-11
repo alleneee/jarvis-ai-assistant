@@ -1,6 +1,7 @@
 """简单的 API 测试脚本."""
 
 import asyncio
+
 import httpx
 
 
@@ -9,9 +10,7 @@ async def test_chat_api():
     url = "http://localhost:8000/api/v1/chat"
 
     # 测试数据
-    payload = {
-        "message": "你好，我叫张三，是一名 Python 开发工程师。"
-    }
+    payload = {"message": "你好，我叫张三，是一名 Python 开发工程师。"}
 
     async with httpx.AsyncClient(timeout=60.0) as client:
         try:
@@ -31,8 +30,8 @@ async def test_chat_api():
                 print("\n✅ 成功!")
                 print(f"AI 回复: {data.get('response', 'N/A')}")
                 print(f"使用模型: {data.get('model_used', 'N/A')}")
-                if data.get('usage'):
-                    usage = data['usage']
+                if data.get("usage"):
+                    usage = data["usage"]
                     print(f"Token 使用: {usage.get('total_tokens', 'N/A')} tokens")
             else:
                 print("\n❌ 错误!")

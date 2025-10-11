@@ -3,7 +3,7 @@
 from collections.abc import AsyncIterator
 
 from app.agents.chat_agent import ChatAgent
-from app.config import Settings, get_settings
+from app.config import get_settings
 
 
 async def get_chat_agent() -> AsyncIterator[ChatAgent]:

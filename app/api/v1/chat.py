@@ -3,56 +3,16 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from fastapi.responses import StreamingResponse
 
 from app.agents.chat_agent import ChatAgent
 from app.api.deps import get_chat_agent
-from app.core.exceptions import (
-    AgentError,
-    LLMAPIError,
-    LLMRateLimitError,
-    LLMServiceError,
-    LLMTimeoutError,
-)
 from app.schemas.chat import ChatRequest, ChatResponse, ErrorResponse, StreamChunk
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
-
-
-def _handle_chat_exception(e: Exception) -> HTTPException:
-    """处理聊天异常并转换为 HTTP 异常."""
-    if isinstance(e, LLMRateLimitError):
-        logger.warning(f"Rate limit error: {e}")
-        return HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"error": "RateLimitError", "message": str(e)},
-        )
-    if isinstance(e, LLMAPIError):
-        logger.error(f"API error: {e}")
-        return HTTPException(
-            status_code=e.status_code or status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"error": "LLMAPIError", "message": str(e), "details": e.details},
-        )
-    if isinstance(e, LLMTimeoutError):
-        logger.error(f"Timeout error: {e}")
-        return HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail={"error": "TimeoutError", "message": str(e)},
-        )
-    if isinstance(e, (LLMServiceError, AgentError)):
-        logger.error(f"Service error: {e}")
-        return HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail={"error": type(e).__name__, "message": str(e)},
-        )
-    logger.exception(f"Unexpected error: {e}")
-    return HTTPException(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        detail={"error": "InternalServerError", "message": "服务器内部错误"},
-    )
 
 
 @router.post(
@@ -87,12 +47,9 @@ async def chat(
     """
     logger.info(f"Received chat request: stream={request.stream}")
 
-    try:
-        if request.stream:
-            return await _handle_stream_chat(request, agent)
-        return await _handle_sync_chat(request, agent)
-    except Exception as e:
-        raise _handle_chat_exception(e)
+    if request.stream:
+        return await _handle_stream_chat(request, agent)
+    return await _handle_sync_chat(request, agent)
 
 
 async def _handle_sync_chat(request: ChatRequest, agent: ChatAgent) -> ChatResponse:
@@ -114,9 +71,7 @@ async def _handle_sync_chat(request: ChatRequest, agent: ChatAgent) -> ChatRespo
     )
 
 
-async def _handle_stream_chat(
-    request: ChatRequest, agent: ChatAgent
-) -> StreamingResponse:
+async def _handle_stream_chat(request: ChatRequest, agent: ChatAgent) -> StreamingResponse:
     """处理流式聊天请求."""
 
     async def stream_generator():

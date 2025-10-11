@@ -1,6 +1,7 @@
 """完整的 Memory V2 功能测试."""
 
 import asyncio
+
 import httpx
 
 
@@ -15,9 +16,7 @@ async def test_memory_functionality():
     async with httpx.AsyncClient(timeout=60.0) as client:
         # 测试 1: 建立个人信息
         print("\n【测试 1】建立个人信息...")
-        payload1 = {
-            "message": "你好，我叫张三，是一名 Python 开发工程师，在上海工作。"
-        }
+        payload1 = {"message": "你好，我叫张三，是一名 Python 开发工程师，在上海工作。"}
 
         response1 = await client.post(url, json=payload1)
         if response1.status_code == 200:
@@ -32,9 +31,7 @@ async def test_memory_functionality():
 
         # 测试 2: 建立兴趣爱好
         print("\n【测试 2】建立兴趣爱好...")
-        payload2 = {
-            "message": "我喜欢阅读技术书籍，特别是关于系统设计和分布式系统的。"
-        }
+        payload2 = {"message": "我喜欢阅读技术书籍，特别是关于系统设计和分布式系统的。"}
 
         response2 = await client.post(url, json=payload2)
         if response2.status_code == 200:
@@ -48,9 +45,7 @@ async def test_memory_functionality():
 
         # 测试 3: 测试记忆召回
         print("\n【测试 3】测试记忆召回...")
-        payload3 = {
-            "message": "根据我的背景，推荐一些适合我的学习资源。"
-        }
+        payload3 = {"message": "根据我的背景，推荐一些适合我的学习资源。"}
 
         response3 = await client.post(url, json=payload3)
         if response3.status_code == 200:
@@ -58,10 +53,14 @@ async def test_memory_functionality():
             print(f"✅ AI 回复: {data3['response']}")
 
             # 检查回复中是否包含相关信息
-            response_text = data3['response'].lower()
-            has_python = 'python' in response_text
-            has_system = '系统设计' in response_text or '分布式' in response_text or 'system' in response_text
-            has_shanghai = '上海' in response_text
+            response_text = data3["response"].lower()
+            has_python = "python" in response_text
+            has_system = (
+                "系统设计" in response_text
+                or "分布式" in response_text
+                or "system" in response_text
+            )
+            has_shanghai = "上海" in response_text
 
             print("\n【记忆召回验证】")
             print(f"  - 提到 Python: {'✅' if has_python else '❌'}")

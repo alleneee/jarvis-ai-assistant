@@ -2,8 +2,7 @@
 
 import json
 import logging
-from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -44,7 +43,7 @@ class PostgresLongTermStore:
         self.embedding_dimensions = embedding_dimensions
         self.table_name = table_name
         self.history_table = history_table
-        self._pool: Optional[asyncpg.Pool] = None
+        self._pool: asyncpg.Pool | None = None
 
     async def initialize(self) -> None:
         """初始化数据库连接和表结构."""
@@ -115,9 +114,9 @@ class PostgresLongTermStore:
         user_id: str,
         memory_text: str,
         embedding: list[float],
-        agent_id: Optional[str] = None,
-        session_id: Optional[str] = None,
-        metadata: Optional[dict[str, Any]] = None,
+        agent_id: str | None = None,
+        session_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
     ) -> UUID:
         """
         添加长期记忆.
@@ -176,7 +175,7 @@ class PostgresLongTermStore:
         user_id: str,
         limit: int = 10,
         threshold: float = 0.7,
-        agent_id: Optional[str] = None,
+        agent_id: str | None = None,
     ) -> list[LongTermMemory]:
         """
         语义搜索长期记忆.

@@ -7,7 +7,6 @@ import threading
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Dict, List, Optional
 
 from app.agents.memory.base import MemoryStoreBase
 from app.schemas.chat import Message
@@ -108,7 +107,7 @@ class SQLiteMemoryStore(MemoryStoreBase):
         session_id: str,
         role: str,
         content: str,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> str:
         """添加消息（借鉴 mem0：Lock + Transaction + Error Handling）."""
         message_id = str(uuid.uuid4())
@@ -168,8 +167,8 @@ class SQLiteMemoryStore(MemoryStoreBase):
     async def get_messages(
         self,
         session_id: str,
-        limit: Optional[int] = None,
-    ) -> List[Message]:
+        limit: int | None = None,
+    ) -> list[Message]:
         """获取会话消息."""
         with self._lock:
             try:

@@ -1,7 +1,6 @@
 """记忆存储抽象基类（借鉴 mem0 的 VectorStoreBase 设计）."""
 
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
 
 from app.schemas.chat import Message
 
@@ -22,7 +21,7 @@ class MemoryStoreBase(ABC):
         session_id: str,
         role: str,
         content: str,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> str:
         """
         添加消息到存储.
@@ -42,8 +41,8 @@ class MemoryStoreBase(ABC):
     async def get_messages(
         self,
         session_id: str,
-        limit: Optional[int] = None,
-    ) -> List[Message]:
+        limit: int | None = None,
+    ) -> list[Message]:
         """
         获取会话消息.
 

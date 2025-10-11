@@ -3,14 +3,15 @@ iPhone 17 搜索和推荐测试
 """
 
 import asyncio
+
 from app.agents.chat_agent import ChatAgent
 from app.config import Settings
 
 
 async def main():
-    print("="*60)
+    print("=" * 60)
     print("iPhone 17 搜索和推荐测试")
-    print("="*60)
+    print("=" * 60)
 
     settings = Settings()
 

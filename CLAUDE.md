@@ -4,498 +4,532 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-这是一个基于 Python 的 AI 助手项目，支持语音和文字交互，集成主流大模型和 MCP 工具。
+Jarvis AI Assistant 是一个基于 FastAPI、LiteLLM 和 Agno 的现代化 AI 助手项目，使用 Python 3.12+，支持多模型 LLM、流式响应、智能记忆管理和 Web 搜索功能。
 
-**核心技术栈**
-- **Python**: 3.12
-- **包管理**: uv
-- **Web 框架**: FastAPI
-- **大模型适配**: LiteLLM（默认使用 DeepSeek）
-- **Agent 框架**: Agno 2.0
-- **开发原则**: SOLID，方法 ≤50 行，类 ≤1000 行
+## 核心技术栈
 
-## 环境管理
+- **Python**: 3.12+ (使用现代特性)
+- **FastAPI**: 0.115+ (异步 Web 框架)
+- **Agno**: 2.0+ (高性能 Agent 框架，~10,000x 快于 LangGraph)
+- **LiteLLM**: 1.52+ (多模型适配层)
+- **包管理**: uv (现代化 Python 包管理工具)
+- **数据库**: PostgreSQL + pgvector (向量存储，用于 Memory V2)
+- **代码质量**: Ruff (格式化和检查)、Mypy (类型检查)、Pytest (测试)
 
-### 项目初始化
+## 常用开发命令
+
+### 环境设置
 ```bash
-# 创建项目（如果尚未创建）
-uv init
+# 创建虚拟环境
+uv venv
+source .venv/bin/activate  # macOS/Linux
 
-# 添加核心依赖
-uv add fastapi uvicorn[standard] litellm agno pydantic-settings
-
-# 添加开发依赖
-uv add --dev pytest pytest-asyncio httpx ruff mypy
+# 安装依赖
+uv pip install -e .
+uv pip install -e ".[dev]"  # 开发依赖
 ```
 
-### 常用命令
+### 运行应用
 ```bash
-# 同步依赖
-uv sync
+# 开发模式（热重载）
+uvicorn app.main:app --reload --port 8000
 
-# 运行开发服务器
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+# 或使用 Python 直接运行
+python -m app.main
 
-# 运行测试
-uv run pytest
+# 使用 uv
+uv run uvicorn app.main:app --reload
+```
 
-# 运行特定测试文件
-uv run pytest tests/test_agents.py
-
-# 运行特定测试用例
-uv run pytest tests/test_agents.py::test_agent_initialization -v
-
-# 代码格式化
+### 代码质量
+```bash
+# 格式化代码（自动修复）
 uv run ruff format .
 
-# 代码检查
+# 代码检查（自动修复）
 uv run ruff check . --fix
+
+# 仅检查不修复
+uv run ruff check .
 
 # 类型检查
 uv run mypy app/
 ```
 
-## 推荐项目结构
+### 测试
+```bash
+# 运行所有测试
+uv run pytest
 
-```
-jarvis/
-├── app/
-│   ├── __init__.py
-│   ├── main.py              # FastAPI 应用入口
-│   ├── config.py            # 配置管理
-│   ├── api/                 # API 路由层
-│   │   ├── __init__.py
-│   │   ├── deps.py          # 依赖注入
-│   │   ├── v1/
-│   │   │   ├── __init__.py
-│   │   │   ├── chat.py      # 聊天相关端点
-│   │   │   ├── voice.py     # 语音相关端点
-│   │   │   └── tools.py     # 工具相关端点
-│   ├── agents/              # Agent 层（Agno）
-│   │   ├── __init__.py
-│   │   ├── base.py          # Agent 基类
-│   │   ├── chat_agent.py    # 聊天 Agent
-│   │   └── orchestrator.py  # Agent 编排器
-│   ├── services/            # 业务逻辑层
-│   │   ├── __init__.py
-│   │   ├── llm_service.py   # LiteLLM 服务
-│   │   ├── voice_service.py # 语音处理服务
-│   │   └── mcp_service.py   # MCP 工具管理
-│   ├── models/              # 数据模型（数据库）
-│   │   ├── __init__.py
-│   │   └── session.py
-│   ├── schemas/             # Pydantic 模式（请求/响应）
-│   │   ├── __init__.py
-│   │   ├── chat.py
-│   │   └── voice.py
-│   └── core/                # 核心功能
-│       ├── __init__.py
-│       ├── exceptions.py    # 自定义异常
-│       └── middleware.py    # 中间件
-├── tests/
-│   ├── __init__.py
-│   ├── conftest.py          # pytest 配置
-│   ├── test_agents/
-│   ├── test_services/
-│   └── test_api/
-├── pyproject.toml
-├── .env.example
-└── CLAUDE.md
+# 带覆盖率报告
+uv run pytest --cov=app --cov-report=html
+
+# 运行单个测试文件
+uv run pytest tests/test_api/test_chat.py -v
+
+# 运行特定测试
+uv run pytest tests/test_api/test_chat.py::test_chat_endpoint -v
+
+# 简写方式（如果配置了 alias）
+pytest
+pytest --cov=app
 ```
 
-## FastAPI 最佳实践
+### 数据库管理（Memory V2）
+```bash
+# 创建数据库
+createdb jarvis
 
-### 路由组织
+# 连接数据库
+psql jarvis
+
+# 启用 pgvector 扩展
+psql jarvis -c "CREATE EXTENSION IF NOT EXISTS vector;"
+
+# 验证扩展
+psql jarvis -c "SELECT * FROM pg_extension WHERE extname = 'vector';"
+```
+
+## 架构设计
+
+### 项目结构
+```
+app/
+├── main.py              # FastAPI 应用入口
+├── config.py            # 统一配置管理（整合所有子系统配置）
+├── api/
+│   ├── deps.py          # 依赖注入
+│   └── v1/
+│       └── chat.py      # 聊天 API 路由
+├── agents/
+│   ├── base.py          # Agent 抽象基类
+│   ├── chat_agent.py    # 聊天 Agent（基于 Agno）
+│   ├── orchestrator.py  # Agent 编排器（未来扩展）
+│   ├── memory/          # 简单记忆系统（对话历史）
+│   └── memory_v2/       # 高级记忆系统（LLM 事实抽取 + 向量检索）
+│       ├── models.py
+│       ├── manager.py
+│       ├── extractors/
+│       └── stores/
+├── voice/               # 语音模块（ASR + VAD + TTS）
+│   ├── __init__.py      # 模块导出
+│   ├── protocols.py     # 类型协议定义（结构化子类型）
+│   ├── deps.py          # 依赖注入工厂
+│   ├── manager.py       # 语音管理器
+│   ├── exceptions.py    # 语音异常
+│   ├── funasr.py        # FunASR 实现
+│   ├── silero_vad.py    # Silero VAD 实现
+│   ├── edge_tts.py      # Edge TTS 实现
+│   └── kokoro_tts.py    # Kokoro TTS 实现
+├── services/
+│   └── llm_service.py   # LLM 服务层（保留用于直接调用）
+├── schemas/
+│   └── chat.py          # 数据模型（Pydantic）
+└── core/
+    ├── exceptions.py    # 自定义异常
+    ├── middleware.py    # 中间件
+    ├── embeddings.py    # Embedding 模型封装
+    └── llm_wrapper.py   # LLM 客户端封装
+```
+
+### 核心架构概念
+
+#### 1. Agent 系统（基于 Agno）
+- **BaseAgent**: 抽象基类，定义 Agent 生命周期（initialize/execute/cleanup）
+- **ChatAgent**: 继承 BaseAgent，使用 Agno 的 `agno.Agent` 作为底层引擎
+- **性能特点**: Agent 创建时间 ~2μs，内存使用 ~3.75 KiB
+- **生命周期管理**: 使用异步上下文管理器（`async with`）
+
+#### 2. 双层记忆架构
+项目使用两个独立的记忆系统，互不干扰：
+
+**Simple Memory (对话历史)**:
+- 位置: `app/agents/memory/`
+- 用途: 管理短期对话历史
+- 实现: InMemoryStore（列表）或 SQLiteStore
+- 特点: 简单、快速、无需外部依赖
+
+**Memory V2 (智能记忆系统)**:
+- 位置: `app/agents/memory_v2/`
+- 用途: 长期知识管理和事实抽取
+- 核心组件:
+  - `LLMFactExtractor`: 使用 LLM 自动从对话中提取事实
+  - `PostgresLongTermStore`: PostgreSQL + pgvector 向量存储
+  - `InMemoryShortTermStore`: 基于 deque 的短期记忆
+- 功能特性:
+  - 自动事实抽取（ADD/UPDATE/DELETE/NONE 决策）
+  - 语义搜索（余弦相似度）
+  - 软删除和变更历史追踪
+  - 优雅降级（数据库不可用时自动禁用）
+
+#### 3. 多模型支持（LiteLLM）
+- 通过 LiteLLM 统一接口适配多个 LLM 提供商
+- 支持自动 fallback 机制
+- 主要模型: DeepSeek (默认), OpenAI, Anthropic
+- 配置: 在 `.env` 中设置 `DEFAULT_MODEL` 和 `FALLBACK_MODELS`
+
+#### 4. Web 搜索集成（Exa）
+- 通过 `agno.tools.exa.ExaTools` 集成
+- 需要配置 `EXA_API_KEY` 环境变量
+- Agent 自动决定何时使用搜索工具
+
+#### 5. 流式响应
+- 支持 Server-Sent Events (SSE) 流式输出
+- 非流式和流式双模式
+- 统一的错误处理和状态码映射
+
+#### 6. 语音处理模块
+项目包含完整的语音处理能力:
+
+**架构特点**:
+- **Protocol-based 设计**: 使用 `typing.Protocol` 实现结构化子类型,而非抽象基类
+- **扁平化目录**: 简洁的 Pythonic 结构,避免过度工程化
+- **依赖注入**: 通过工厂函数统一创建和配置组件
+- **生命周期管理**: 使用异步上下文管理器自动初始化和清理
+
+**核心组件**:
+- **ASR (自动语音识别)**: FunASR 实现,支持多语言识别
+- **VAD (语音活动检测)**: Silero VAD 实现,用于语音端点检测
+- **TTS (文本转语音)**:
+  - Edge TTS (云端,默认)
+  - Kokoro TTS (本地)
+
+**使用方式**:
 ```python
-# app/api/v1/chat.py
-from fastapi import APIRouter, Depends
-from app.schemas.chat import ChatRequest, ChatResponse
-from app.services.llm_service import LLMService
+from app.voice import VoiceManager
+from app.voice.deps import get_voice_manager
 
-router = APIRouter(prefix="/chat", tags=["chat"])
+# 通过依赖注入获取
+voice_manager = get_voice_manager()
 
-@router.post("/", response_model=ChatResponse)
-async def chat(
-    request: ChatRequest,
-    llm_service: LLMService = Depends(get_llm_service)
-):
-    """保持路由处理器简洁，复杂逻辑放到 service 层"""
-    return await llm_service.process_chat(request)
+# 使用上下文管理器
+async with voice_manager:
+    # ASR: 语音转文本
+    text = await voice_manager.transcribe_audio(audio_data)
+
+    # VAD: 检测语音
+    has_speech = await voice_manager.detect_speech(audio_chunk)
+
+    # TTS: 文本转语音
+    audio = await voice_manager.synthesize_speech(text)
 ```
 
-### 依赖注入
+#### 7. 统一配置管理
+所有子系统配置整合到单一文件 `app/config.py`:
+
+**配置结构**:
 ```python
-# app/api/deps.py
-from typing import Annotated
-from fastapi import Depends
-from app.services.llm_service import LLMService
+from app.config import get_settings
 
-async def get_llm_service() -> LLMService:
-    """依赖工厂，支持测试时替换"""
-    return LLMService()
+settings = get_settings()
 
-LLMServiceDep = Annotated[LLMService, Depends(get_llm_service)]
+# 访问各子系统配置
+settings.memory_config      # 简单记忆配置
+settings.memory_v2_config   # Memory V2 配置
+settings.voice_config       # 语音模块配置
 ```
+
+**环境变量支持**:
+- 使用 Pydantic Settings 自动从环境变量加载
+- 嵌套配置支持,使用双下划线分隔 (例: `VOICE__ASR_ENABLED`)
+- 所有配置都有类型提示和默认值
+
+**配置优势**:
+- 单一配置源,易于维护
+- 类型安全和自动验证
+- 支持多环境配置 (.env, .env.local)
+- 完整的中文注释
+
+### SOLID 原则应用
+
+**严格遵守代码质量标准**:
+- ✅ 每个方法 ≤ 50 行
+- ✅ 每个类 ≤ 1000 行
+- ✅ 完整的类型提示
+- ✅ 所有公共方法都有 docstring
+
+**设计原则**:
+1. **单一职责 (SRP)**: 每个类和模块只负责单一功能
+   - `ChatAgent`: 仅负责对话管理
+   - `LLMService`: 仅负责 LLM 调用
+   - `MemoryManager`: 仅负责记忆管理
+
+2. **开闭原则 (OCP)**: 通过抽象基类实现扩展
+   - `BaseAgent`: 所有 Agent 继承的基类
+   - 异常体系: 层次化设计便于扩展
+
+3. **里氏替换 (LSP)**: 所有 Agent 继承自 BaseAgent 可互相替换
+
+4. **接口隔离 (ISP)**: 模块只依赖需要的接口
+
+5. **依赖倒置 (DIP)**: 通过依赖注入实现松耦合
+   - `deps.py`: 统一的依赖注入管理
+   - 依赖抽象（Settings、BaseAgent）而非具体实现
+
+### 异常处理体系
+
+层次化异常设计（`app/core/exceptions.py`）:
+```python
+JarvisBaseException
+├── LLMServiceException
+│   ├── LLMAPIException
+│   ├── LLMTimeoutException
+│   └── LLMRateLimitException
+├── AgentException
+│   ├── AgentExecutionException
+│   ├── AgentTimeoutException
+│   └── AgentValidationException
+└── MCPServiceException
+    ├── MCPConnectionException
+    └── MCPToolException
+```
+
+中间件统一处理异常，返回适当的 HTTP 状态码。
+
+## 开发规范
+
+### 代码风格
+- **行长度**: 100 字符（Ruff 配置）
+- **缩进**: 4 个空格
+- **引号**: 双引号 `"`
+- **导入排序**: 标准库 → 第三方库 → 本地应用（自动排序）
+- **类型注解**: 所有公共 API 必须有完整类型提示
+- **Docstring**: 使用 Google 风格
+
+### 提交前检查清单
+```bash
+# 1. 格式化代码
+uv run ruff format .
+
+# 2. 代码检查
+uv run ruff check . --fix
+
+# 3. 类型检查（可选但推荐）
+uv run mypy app/
+
+# 4. 运行测试
+uv run pytest
+
+# 5. 检查覆盖率
+uv run pytest --cov=app --cov-report=term-missing
+```
+
+### 异步编程规范
+- 优先使用 `async/await` 而非同步代码
+- Agent 方法必须是异步的（`async def`）
+- 使用 `asyncio.create_task()` 进行后台任务
+- 使用异步上下文管理器管理资源生命周期
 
 ### 配置管理
+- **统一配置文件**: 所有子系统配置整合到 `app/config.py`
+- **嵌套配置模型**: MemoryConfig, MemoryV2Config, VoiceConfig
+- **环境变量支持**: 使用 Pydantic Settings 自动加载
+- **类型安全**: 完整的类型提示和自动验证
+- **中文注释**: 所有配置项都有详细的中文说明
+- **默认值**: 合理的默认配置,开箱即用
+- **配置隔离**: `.env` 文件存储环境变量（不提交到 Git）
+
+## 常见开发场景
+
+### 添加新的 Agent
+1. 在 `app/agents/` 创建新文件
+2. 继承 `BaseAgent` 抽象基类
+3. 实现 `initialize()`, `execute()`, `cleanup()` 方法
+4. 在 `deps.py` 添加依赖注入
+5. 在路由中使用新 Agent
+
+### 扩展现有 Agent 功能
+推荐做法：将新功能作为现有 Agent 的技能扩展，而不是创建新 Agent
+示例：语音功能集成到 ChatAgent
 ```python
-# app/config.py
-from pydantic_settings import BaseSettings
-
-class Settings(BaseSettings):
-    # LiteLLM 配置
-    default_model: str = "deepseek/deepseek-chat"
-    deepseek_api_key: str
-
-    # API 配置
-    api_v1_prefix: str = "/api/v1"
-
-    class Config:
-        env_file = ".env"
-
-settings = Settings()
-```
-
-### 异步编程
-- 所有 I/O 操作使用 `async/await`
-- 数据库操作、HTTP 请求、大模型调用都应该是异步的
-- 避免在异步函数中使用阻塞调用
-
-## LiteLLM 集成最佳实践
-
-### 服务层设计
-```python
-# app/services/llm_service.py
-from litellm import acompletion
-from typing import AsyncIterator
-
-class LLMService:
-    """LLM 服务，统一管理模型调用"""
-
-    async def chat(
-        self,
-        messages: list[dict],
-        model: str = "deepseek/deepseek-chat",
-        stream: bool = False
-    ) -> str | AsyncIterator[str]:
-        """
-        统一的聊天接口
-
-        支持的模型格式：
-        - deepseek/deepseek-chat
-        - openai/gpt-4
-        - anthropic/claude-3-opus
-        """
-        if stream:
-            return self._stream_chat(messages, model)
-
-        response = await acompletion(
-            model=model,
-            messages=messages,
-            temperature=0.7
-        )
-        return response.choices[0].message.content
-
-    async def _stream_chat(
-        self,
-        messages: list[dict],
-        model: str
-    ) -> AsyncIterator[str]:
-        """流式响应处理"""
-        async for chunk in await acompletion(
-            model=model,
-            messages=messages,
-            stream=True
-        ):
-            if content := chunk.choices[0].delta.content:
-                yield content
-```
-
-### 模型配置策略
-```python
-# app/config.py
-class LLMConfig(BaseSettings):
-    # 主模型
-    primary_model: str = "deepseek/deepseek-chat"
-
-    # Fallback 链
-    fallback_models: list[str] = [
-        "openai/gpt-3.5-turbo",
-        "anthropic/claude-3-haiku"
-    ]
-
-    # API Keys
-    deepseek_api_key: str
-    openai_api_key: str | None = None
-    anthropic_api_key: str | None = None
-```
-
-### 错误处理
-```python
-from litellm.exceptions import APIError, Timeout, RateLimitError
-
-async def safe_llm_call(messages: list[dict]) -> str:
-    """带重试和降级的 LLM 调用"""
-    models = [settings.primary_model] + settings.fallback_models
-
-    for model in models:
-        try:
-            return await acompletion(model=model, messages=messages)
-        except RateLimitError:
-            continue  # 尝试下一个模型
-        except Timeout:
-            continue
-        except APIError as e:
-            if "context_length" in str(e):
-                # 处理上下文长度超限
-                messages = truncate_messages(messages)
-                continue
-
-    raise Exception("All models failed")
-```
-
-## Agno Agent 框架实践
-
-### Agent 基类设计
-```python
-# app/agents/base.py
-from abc import ABC, abstractmethod
-from agno import Agent
-from typing import Any
-
-class BaseAgent(ABC):
-    """Agent 基类，遵循单一职责原则"""
-
-    def __init__(self, llm_service: LLMService):
-        self.llm_service = llm_service
-        self._agent: Agent | None = None
-
-    @abstractmethod
-    async def initialize(self) -> None:
-        """初始化 Agent（加载工具、配置等）"""
-        pass
-
-    @abstractmethod
-    async def execute(self, input: Any) -> Any:
-        """执行 Agent 任务"""
-        pass
-
-    async def cleanup(self) -> None:
-        """清理资源"""
-        pass
-```
-
-### MCP 工具集成
-```python
-# app/agents/chat_agent.py
-from agno import Agent
-from app.services.mcp_service import MCPService
-
 class ChatAgent(BaseAgent):
-    """聊天 Agent，集成 MCP 工具"""
+    async def initialize(self):
+        # 初始化语音功能（可选）
+        self.voice_manager = get_voice_manager()
+        await self.voice_manager.initialize()
 
-    async def initialize(self) -> None:
-        mcp_service = MCPService()
-        tools = await mcp_service.load_tools()
+    async def voice_chat(self, audio_data: bytes) -> dict:
+        # 语音对话：ASR → LLM → TTS
+        pass
+```
 
-        self._agent = Agent(
-            name="chat_assistant",
-            model=self.llm_service,
-            tools=tools,
-            instructions="""你是一个智能助手，可以使用工具完成任务。
-            保持回复简洁明了。"""
+### 添加新的 API 端点
+1. 在 `app/api/v1/` 创建路由文件
+2. 定义 Pydantic 模型（在 `app/schemas/`）
+3. 使用依赖注入获取服务或 Agent
+4. 在 `main.py` 注册路由
+
+### 添加新的 LLM 模型
+1. 在 `.env` 添加对应的 API Key
+2. 更新 `DEFAULT_MODEL` 或 `FALLBACK_MODELS`
+3. LiteLLM 自动处理模型路由
+
+### 使用 Memory V2
+```python
+# 在 ChatAgent 中已集成，自动使用
+# 查看日志确认事实抽取:
+# "Extracted N facts: ..."
+# "Long-term memory operations: N"
+
+# 手动使用:
+from app.agents.memory_v2 import MemoryManager
+
+memory = MemoryManager(config, llm_client, embedding_model)
+await memory.initialize()
+
+# 添加对话并提取事实
+result = await memory.add(
+    messages=[
+        {"role": "user", "content": "我喜欢 Python"},
+        {"role": "assistant", "content": "很好！"}
+    ],
+    user_id="user_123",
+    extract_facts=True
+)
+
+# 搜索相关记忆
+memories = await memory.search(
+    query="用户的编程偏好",
+    user_id="user_123",
+    limit=5
+)
+```
+
+### 使用语音模块
+
+**基本使用**:
+```python
+from app.voice.deps import get_voice_manager
+
+# 获取语音管理器
+voice_manager = get_voice_manager()
+
+# 使用上下文管理器自动初始化和清理
+async with voice_manager:
+    # 语音转文本 (ASR)
+    text = await voice_manager.transcribe_audio(audio_data)
+    print(f"识别结果: {text}")
+
+    # 检测语音活动 (VAD)
+    has_speech = await voice_manager.detect_speech(audio_chunk)
+    if has_speech:
+        print("检测到语音")
+
+    # 文本转语音 (TTS)
+    audio_bytes = await voice_manager.synthesize_speech("你好,世界!")
+
+    # 流式 TTS
+    async for audio_chunk in voice_manager.synthesize_speech_stream("长文本内容"):
+        # 处理音频块
+        pass
+```
+
+**完整语音对话流程**:
+```python
+# VAD + ASR + LLM + TTS 完整流程
+async with voice_manager:
+    # 1. 处理语音输入 (包含 VAD 过滤)
+    user_text = await voice_manager.process_voice_input(
+        audio_data=user_audio,
+        language="zh",
+        use_vad=True
+    )
+
+    if user_text:
+        # 2. LLM 处理 (通过 ChatAgent)
+        response_text = await chat_agent.chat(user_text)
+
+        # 3. 生成语音响应
+        response_audio = await voice_manager.generate_voice_response(
+            text=response_text,
+            voice="zh-CN-XiaoxiaoNeural",
+            stream=False
         )
-
-    async def execute(self, message: str) -> str:
-        """执行对话任务，长度控制在 50 行内"""
-        if not self._agent:
-            await self.initialize()
-
-        response = await self._agent.run(message)
-        return self._format_response(response)
-
-    def _format_response(self, response: Any) -> str:
-        """辅助方法：格式化响应"""
-        # 实现细节...
-        return str(response)
 ```
 
-### Agent 编排
+**配置语音组件**:
 ```python
-# app/agents/orchestrator.py
-from typing import Protocol
+# 在 .env 文件中配置
+VOICE__ASR_ENABLED=true
+VOICE__ASR_DEVICE=cpu
+VOICE__VAD_ENABLED=true
+VOICE__TTS_ENABLED=true
+VOICE__TTS_ENGINE=edge  # edge 或 kokoro
 
-class IAgent(Protocol):
-    """Agent 接口协议（依赖倒置）"""
-    async def execute(self, input: Any) -> Any: ...
-
-class AgentOrchestrator:
-    """Agent 编排器，协调多个 Agent 协作"""
-
-    def __init__(self):
-        self._agents: dict[str, IAgent] = {}
-
-    def register_agent(self, name: str, agent: IAgent) -> None:
-        """注册 Agent"""
-        self._agents[name] = agent
-
-    async def route(self, task_type: str, input: Any) -> Any:
-        """根据任务类型路由到对应 Agent"""
-        agent = self._agents.get(task_type)
-        if not agent:
-            raise ValueError(f"Unknown task type: {task_type}")
-        return await agent.execute(input)
+# 访问配置
+from app.config import get_settings
+settings = get_settings()
+print(f"ASR 启用: {settings.voice_config.asr_enabled}")
+print(f"TTS 引擎: {settings.voice_config.tts_engine}")
 ```
 
-## SOLID 原则应用指南
+## 重要注意事项
 
-### Single Responsibility（单一职责）
-- 每个类/模块只负责一个功能领域
-- `LLMService` 只负责模型调用，不处理业务逻辑
-- `ChatAgent` 只负责对话，不处理语音识别
-
-### Open/Closed（开闭原则）
-- 使用抽象基类和协议定义接口
-- 新增模型支持通过配置实现，不修改 `LLMService` 代码
-- 新增 Agent 类型继承 `BaseAgent`，不修改编排器
-
-### Liskov Substitution（里氏替换）
-- 所有 `BaseAgent` 子类可互相替换
-- 使用 `IAgent` 协议类型，不依赖具体实现
-
-### Interface Segregation（接口隔离）
-- 定义小而专注的协议，避免臃肿接口
-- `IAgent`、`ILLMProvider`、`IMCPTool` 各司其职
-
-### Dependency Inversion（依赖倒置）
-- 高层模块（Agent）依赖抽象（`ILLMProvider`）
-- 低层模块（`LLMService`）实现抽象
-- 通过依赖注入组装
-
-## 代码规模控制策略
-
-### 方法不超过 50 行
-- 复杂逻辑拆分为多个辅助方法（private 方法以 `_` 开头）
-- 使用提前返回减少嵌套
-- 提取公共逻辑为独立函数
-
-### 类不超过 1000 行
-- 按职责拆分类（如 `ChatAgent` 和 `VoiceAgent` 分离）
-- 使用组合而非继承
-- 提取工具函数到独立模块
-
-### 示例
-```python
-# ❌ 不好：方法过长
-async def process_request(self, request):
-    # 50+ 行的复杂逻辑...
-    pass
-
-# ✅ 好：拆分为多个方法
-async def process_request(self, request):
-    validated = self._validate_request(request)
-    result = await self._call_agent(validated)
-    return self._format_response(result)
-
-def _validate_request(self, request):
-    # 验证逻辑
-    pass
-
-async def _call_agent(self, data):
-    # Agent 调用
-    pass
-
-def _format_response(self, result):
-    # 格式化
-    pass
-```
-
-## 测试指南
-
-### 测试结构
-```python
-# tests/conftest.py
-import pytest
-from httpx import AsyncClient
-from app.main import app
-
-@pytest.fixture
-async def client():
-    async with AsyncClient(app=app, base_url="http://test") as ac:
-        yield ac
-
-@pytest.fixture
-def mock_llm_service():
-    """Mock LLM 服务用于测试"""
-    # 返回 Mock 对象
-    pass
-```
-
-### 测试示例
-```python
-# tests/test_services/test_llm_service.py
-import pytest
-from app.services.llm_service import LLMService
-
-@pytest.mark.asyncio
-async def test_llm_service_chat():
-    service = LLMService()
-    response = await service.chat([
-        {"role": "user", "content": "Hello"}
-    ])
-    assert isinstance(response, str)
-    assert len(response) > 0
-```
-
-## 环境变量配置
-
-创建 `.env` 文件（参考 `.env.example`）：
+### 必需的环境变量
 ```bash
-# LiteLLM 配置
-DEFAULT_MODEL=deepseek/deepseek-chat
-DEEPSEEK_API_KEY=your_deepseek_key
+# 必需
+DEEPSEEK_API_KEY=your-deepseek-api-key
 
-# 可选的其他模型
-OPENAI_API_KEY=your_openai_key
-ANTHROPIC_API_KEY=your_anthropic_key
+# 可选（启用 Web 搜索）
+EXA_API_KEY=your-exa-api-key
 
-# 应用配置
-API_V1_PREFIX=/api/v1
-DEBUG=true
+# 可选（启用 Memory V2）
+POSTGRES_URL=postgresql://localhost:5432/jarvis
 ```
 
-## 性能优化建议
+### Memory V2 数据库设置
+如果要使用 Memory V2 智能记忆系统，必须:
+1. 安装 PostgreSQL 16+
+2. 安装 pgvector 扩展
+3. 创建数据库并启用扩展
+4. 配置 `POSTGRES_URL` 环境变量
 
-1. **异步优先**: 所有 I/O 操作使用异步
-2. **连接池**: LiteLLM 自动管理，但注意并发限制
-3. **缓存策略**: 对重复请求使用缓存（Redis/内存）
-4. **流式响应**: 长文本生成使用 streaming
-5. **资源清理**: Agent 使用后调用 `cleanup()`
+如果数据库不可用，Memory V2 会自动禁用，不影响基本功能。
 
-## 安全注意事项
+### 性能考虑
+- Agno Agent 创建非常快（~2μs），无需担心性能
+- 流式响应优先用于长文本生成
+- Memory V2 的事实抽取是异步的，不阻塞响应
+- 向量搜索在大规模数据时需要优化索引
 
-1. **API Key 管理**: 永远不要硬编码，使用环境变量
-2. **输入验证**: 使用 Pydantic 模型验证所有输入
-3. **速率限制**: 使用 FastAPI 中间件限制请求频率
-4. **错误信息**: 生产环境不暴露内部错误详情
-5. **CORS 配置**: 根据实际需求配置跨域策略
+### 测试策略
+- 使用 pytest-asyncio 进行异步测试
+- Mock 外部 API 调用（LLM、Embedding）
+- 测试覆盖率目标: ≥ 80%
+- AAA 模式: Arrange-Act-Assert
 
-## 常见问题
+## 故障排查
 
-### LiteLLM 模型切换
-```python
-# 动态切换模型
-await llm_service.chat(messages, model="openai/gpt-4")
+### Memory V2 初始化失败
 ```
-
-### Agent 状态管理
-```python
-# 使用会话 ID 管理对话状态
-agent_state = await session_manager.get_state(session_id)
+ERROR: database "jarvis" does not exist
 ```
+解决: `createdb jarvis`
 
-### MCP 工具调试
-```bash
-# 启用详细日志
-uv run uvicorn app.main:app --reload --log-level debug
+### pgvector 扩展不可用
 ```
+ERROR: extension "vector" does not exist
+```
+解决: 安装 pgvector 并在数据库中启用
+
+### LLM API 调用失败
+检查:
+1. API Key 是否正确配置
+2. 网络连接是否正常
+3. 是否有足够的 API 配额
+
+### 事实抽取返回空
+```
+INFO: Extracted 0 facts from conversation
+```
+这是正常行为，对话内容可能不包含可提取的事实（闲聊、问候等）。
+
+## 参考文档
+
+- **API 文档**: http://localhost:8000/docs (Swagger UI)
+- **ReDoc**: http://localhost:8000/redoc
+- **健康检查**: http://localhost:8000/health
+- **Memory V2**: `app/agents/memory_v2/README.md`
+- **代码质量标准**: `docs/code-quality-standards.md`
+- **项目总结**: `docs/PROJECT_SUMMARY.md`
+- **Memory V2 集成**: `docs/MEMORY_V2_INTEGRATION_SUMMARY.md`

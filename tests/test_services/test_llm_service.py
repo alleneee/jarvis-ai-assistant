@@ -1,7 +1,8 @@
 """LLM 服务测试."""
 
-import pytest
 from unittest.mock import AsyncMock, patch
+
+import pytest
 
 from app.config import Settings
 from app.core.exceptions import LLMServiceError
@@ -50,9 +51,7 @@ class TestLLMService:
 
     def test_get_model_params_override(self, llm_service: LLMService):
         """测试模型参数覆盖."""
-        params = llm_service._get_model_params(
-            model="gpt-4", temperature=0.5, max_tokens=2000
-        )
+        params = llm_service._get_model_params(model="gpt-4", temperature=0.5, max_tokens=2000)
 
         assert params["model"] == "gpt-4"
         assert params["temperature"] == 0.5
@@ -134,18 +133,12 @@ class TestLLMService:
                 mock_chunk = AsyncMock()
                 mock_chunk.choices = [AsyncMock()]
                 mock_chunk.choices[0].delta.content = content
-                mock_chunk.choices[0].finish_reason = (
-                    None if content != chunks[-1] else "stop"
-                )
+                mock_chunk.choices[0].finish_reason = None if content != chunks[-1] else "stop"
                 yield mock_chunk
 
-        with patch(
-            "app.services.llm_service.acompletion", return_value=mock_stream_response()
-        ):
+        with patch("app.services.llm_service.acompletion", return_value=mock_stream_response()):
             chunks = []
-            async for chunk in llm_service.chat_completion_stream(
-                user_message="你好", history=[]
-            ):
+            async for chunk in llm_service.chat_completion_stream(user_message="你好", history=[]):
                 chunks.append(chunk.content)
 
             assert chunks == ["你", "好", "！"]

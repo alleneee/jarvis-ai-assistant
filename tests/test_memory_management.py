@@ -147,9 +147,7 @@ async def test_multiple_sessions():
     session2_id = f"session-2-{uuid.uuid4()}"
 
     # 会话 1
-    config1 = MemoryConfig(
-        store_type="sqlite", db_path=test_db_path, session_id=session1_id
-    )
+    config1 = MemoryConfig(store_type="sqlite", db_path=test_db_path, session_id=session1_id)
     settings1 = Settings(
         memory_config=config1,
         deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", ""),
@@ -163,9 +161,7 @@ async def test_multiple_sessions():
     print(f"会话 1 历史记录数量: {len(history1)}")
 
     # 会话 2
-    config2 = MemoryConfig(
-        store_type="sqlite", db_path=test_db_path, session_id=session2_id
-    )
+    config2 = MemoryConfig(store_type="sqlite", db_path=test_db_path, session_id=session2_id)
     settings2 = Settings(
         memory_config=config2,
         deepseek_api_key=os.getenv("DEEPSEEK_API_KEY", ""),
@@ -182,9 +178,7 @@ async def test_multiple_sessions():
     if len(history1) == 2 and len(history2) == 2:
         print("✅ 会话隔离验证成功：两个会话独立存储")
     else:
-        print(
-            f"❌ 会话隔离验证失败：会话1={len(history1)}，会话2={len(history2)}"
-        )
+        print(f"❌ 会话隔离验证失败：会话1={len(history1)}，会话2={len(history2)}")
 
     # 清理
     await agent1.cleanup()
@@ -209,10 +203,10 @@ async def test_history_limit():
     await agent.initialize()
 
     # 添加超过限制的消息
-    print(f"\n📝 添加 5 条消息（限制为 3 轮 = 6 条消息）")
+    print("\n📝 添加 5 条消息（限制为 3 轮 = 6 条消息）")
     for i in range(5):
-        await agent.execute(f"测试消息 {i+1}", stream=False)
-        print(f"  添加消息 {i+1}")
+        await agent.execute(f"测试消息 {i + 1}", stream=False)
+        print(f"  添加消息 {i + 1}")
 
     history = await agent.get_history()
     print(f"\n📊 最终历史记录数量: {len(history)} (期望 ≤ 6)")

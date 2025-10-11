@@ -16,6 +16,7 @@ from app.core.embeddings import DashScopeEmbeddings
 from app.core.exceptions import AgentExecutionError, AgentValidationError
 from app.core.llm_wrapper import AgnoLLMWrapper
 from app.schemas.chat import Message, StreamChunk, UsageInfo
+from app.voice.manager import VoiceManager
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +45,10 @@ class ChatAgent(BaseAgent):
         self.memory_v2: MemoryManager | None = None
         # 使用会话 ID 作为用户 ID（或者可以从其他地方获取）
         self.user_id = self.session_id
+
+        # 语音功能（可选）
+        self.voice_manager: VoiceManager | None = None
+        self.voice_enabled = False
 
     async def initialize(self) -> None:
         """初始化 Agno Agent and Memory V2."""
@@ -112,28 +117,42 @@ class ChatAgent(BaseAgent):
             logger.warning("Continuing without Memory V2 (long-term knowledge disabled)")
             self.memory_v2 = None
 
+        # 初始化语音功能（如果配置启用）
+        try:
+            from app.voice.deps import get_voice_manager
+
+            self.voice_manager = get_voice_manager()
+            await self.voice_manager.initialize()
+            self.voice_enabled = True
+            logger.info("Voice functionality initialized")
+        except Exception as e:
+            logger.warning(f"Failed to initialize voice functionality: {e}")
+            logger.warning("Continuing without voice support")
+            self.voice_manager = None
+            self.voice_enabled = False
+
         self._initialized = True
         logger.info(f"ChatAgent initialized successfully with {len(tools)} tool(s)")
 
     async def execute(
         self,
         user_message: str,
-        model: str | None = None,
+        model: str | None = None,  # noqa: ARG002  # type: ignore[arg-type]
         stream: bool = False,
-        temperature: float | None = None,
-        max_tokens: int | None = None,
-        include_history: bool = True,
+        temperature: float | None = None,  # noqa: ARG002  # type: ignore[arg-type]
+        max_tokens: int | None = None,  # noqa: ARG002  # type: ignore[arg-type]
+        include_history: bool = True,  # noqa: ARG002  # type: ignore[arg-type]
     ) -> tuple[str, str, UsageInfo | None] | AsyncIterator[StreamChunk]:
         """
         执行聊天任务.
 
         Args:
             user_message: 用户消息
-            model: 指定的模型（可选）
+            model: 指定的模型（保留用于 API 兼容性，暂未使用）
             stream: 是否流式响应
-            temperature: 温度参数
-            max_tokens: 最大 token 数
-            include_history: 是否包含对话历史
+            temperature: 温度参数（保留用于 API 兼容性，暂未使用）
+            max_tokens: 最大 token 数（保留用于 API 兼容性，暂未使用）
+            include_history: 是否包含对话历史（保留用于 API 兼容性，暂未使用）
 
         Returns:
             非流式: (回复, 模型, 使用信息)
@@ -209,9 +228,7 @@ class ChatAgent(BaseAgent):
         complete_response = "".join(full_response)
         await self._update_history(user_message, complete_response)
 
-    async def _update_history(
-        self, user_message: str, assistant_response: str
-    ) -> None:
+    async def _update_history(self, user_message: str, assistant_response: str) -> None:
         """更新对话历史（使用记忆存储 + Memory V2）."""
         # 添加到简单记忆存储（对话历史）
         await self.memory_store.add_message(
@@ -240,12 +257,9 @@ class ChatAgent(BaseAgent):
 
                 if result.facts_extracted:
                     logger.info(
-                        f"Extracted {len(result.facts_extracted)} facts: "
-                        f"{result.facts_extracted}"
+                        f"Extracted {len(result.facts_extracted)} facts: {result.facts_extracted}"
                     )
-                    logger.info(
-                        f"Long-term memory operations: {len(result.long_term_results)}"
-                    )
+                    logger.info(f"Long-term memory operations: {len(result.long_term_results)}")
 
             except Exception as e:
                 logger.warning(f"Failed to update Memory V2: {e}")
@@ -287,3 +301,148 @@ class ChatAgent(BaseAgent):
             消息列表
         """
         return await self.memory_store.get_messages(self.session_id, limit=limit)
+
+    # ==================== 语音功能扩展 ====================
+
+    async def process_voice_input(
+        self,
+        audio_data: bytes,
+        language: str | None = None,
+        use_vad: bool = True,
+    ) -> str | None:
+        """
+        处理语音输入（ASR）.
+
+        Args:
+            audio_data: 音频数据（字节）
+            language: 语言代码（如 'zh', 'en'）
+            use_vad: 是否使用 VAD 过滤
+
+        Returns:
+            识别的文本，如果没有语音返回 None
+
+        Raises:
+            AgentExecutionError: 语音功能未启用或处理失败
+        """
+        if not self.voice_enabled or not self.voice_manager:
+            raise AgentExecutionError("Voice functionality not enabled")
+
+        try:
+            return await self.voice_manager.process_voice_input(
+                audio_data=audio_data,
+                language=language,
+                use_vad=use_vad,
+            )
+        except Exception as e:
+            logger.error(f"Voice input processing failed: {e}")
+            raise AgentExecutionError(f"Voice input failed: {e}")
+
+    async def synthesize_speech(
+        self,
+        text: str,
+        voice: str | None = None,
+        **kwargs,
+    ) -> bytes:
+        """
+        合成语音（TTS）.
+
+        Args:
+            text: 要合成的文本
+            voice: 语音标识符（如 'zh-CN-XiaoxiaoNeural'）
+            **kwargs: 其他 TTS 参数（rate, volume, pitch）
+
+        Returns:
+            音频数据（字节）
+
+        Raises:
+            AgentExecutionError: 语音功能未启用或合成失败
+        """
+        if not self.voice_enabled or not self.voice_manager:
+            raise AgentExecutionError("Voice functionality not enabled")
+
+        try:
+            return await self.voice_manager.synthesize_speech(
+                text=text,
+                voice=voice,
+                **kwargs,
+            )
+        except Exception as e:
+            logger.error(f"Speech synthesis failed: {e}")
+            raise AgentExecutionError(f"Speech synthesis failed: {e}")
+
+    async def voice_chat(
+        self,
+        message: str | bytes,
+        language: str | None = None,
+        use_vad: bool = True,
+        synthesize_response: bool = False,
+        voice: str | None = None,
+    ) -> dict[str, str | bytes]:
+        """
+        灵活的对话流程，支持多种输入输出组合.
+
+        支持的模式:
+        - 文本输入 → 文本输出 (纯文本对话)
+        - 文本输入 → 语音输出 (TTS only)
+        - 语音输入 → 文本输出 (ASR only)
+        - 语音输入 → 语音输出 (完整语音对话)
+
+        Args:
+            message: 输入消息（文本字符串或音频字节）
+            language: 识别语言（仅语音输入时使用）
+            use_vad: 是否使用 VAD（仅语音输入时使用）
+            synthesize_response: 是否合成语音响应
+            voice: TTS 语音（仅合成时使用）
+
+        Returns:
+            包含 'user_text', 'assistant_text', 'assistant_audio'（可选）的字典
+
+        Raises:
+            AgentExecutionError: 处理失败
+        """
+        # Step 1: 处理输入（ASR 或直接使用文本）
+        if isinstance(message, bytes):
+            # 语音输入 - 需要 ASR 功能
+            if not self.voice_enabled or not self.voice_manager:
+                raise AgentExecutionError("Voice functionality not enabled for audio input")
+
+            user_text = await self.process_voice_input(
+                audio_data=message,
+                language=language,
+                use_vad=use_vad,
+            )
+
+            if not user_text:
+                return {
+                    "user_text": "",
+                    "assistant_text": "未检测到语音",
+                }
+
+            logger.info(f"Recognized: {user_text[:100]}...")
+        else:
+            # 文本输入 - 直接使用
+            user_text = message
+            logger.info(f"Processing text: {user_text[:100]}...")
+
+        # Step 2: LLM 处理（统一的对话逻辑，无论输入类型）
+        assistant_text, _, _ = await self._execute_sync(user_text)
+
+        # Step 3: 准备响应
+        result = {
+            "user_text": user_text,
+            "assistant_text": assistant_text,
+        }
+
+        # Step 4: TTS（可选，根据参数决定）
+        if synthesize_response:
+            if not self.voice_enabled or not self.voice_manager:
+                logger.warning("TTS requested but voice functionality not available")
+            else:
+                try:
+                    audio = await self.synthesize_speech(text=assistant_text, voice=voice)
+                    result["assistant_audio"] = audio
+                    logger.info("Response synthesized successfully")
+                except Exception as e:
+                    logger.warning(f"Failed to synthesize response: {e}")
+
+        return result

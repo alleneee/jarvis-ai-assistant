@@ -1,10 +1,9 @@
 """记忆管理器 - 统一接口."""
 
 import logging
-from typing import Any, Optional
+from typing import Any
 from uuid import UUID
 
-from app.agents.memory_v2.config import MemoryV2Config
 from app.agents.memory_v2.extractors import LLMFactExtractor
 from app.agents.memory_v2.models import (
     LongTermMemory,
@@ -14,6 +13,7 @@ from app.agents.memory_v2.models import (
 )
 from app.agents.memory_v2.stores.long_term import PostgresLongTermStore
 from app.agents.memory_v2.stores.short_term import InMemoryShortTermStore
+from app.config import MemoryV2Config
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +49,7 @@ class MemoryManager:
 
         # 初始化短期记忆存储
         if config.short_term_type == "memory":
-            self.short_term = InMemoryShortTermStore(
-                max_messages=config.short_term_max_messages
-            )
+            self.short_term = InMemoryShortTermStore(max_messages=config.short_term_max_messages)
         else:
             raise ValueError(
                 f"Unsupported short_term_type: {config.short_term_type}. "
@@ -82,8 +80,8 @@ class MemoryManager:
         self,
         messages: list[dict[str, str]],
         user_id: str,
-        agent_id: Optional[str] = None,
-        session_id: Optional[str] = None,
+        agent_id: str | None = None,
+        session_id: str | None = None,
         extract_facts: bool = True,
     ) -> MemoryAddResult:
         """
@@ -248,7 +246,7 @@ class MemoryManager:
     async def get_context(
         self,
         user_id: str,
-        current_query: Optional[str] = None,
+        current_query: str | None = None,
         include_short: bool = True,
         include_long: bool = True,
         short_term_limit: int = 10,
@@ -275,9 +273,7 @@ class MemoryManager:
 
         # 获取短期记忆
         if include_short:
-            context.short_term = await self.short_term.get_recent(
-                user_id, short_term_limit
-            )
+            context.short_term = await self.short_term.get_recent(user_id, short_term_limit)
 
         # 获取长期记忆
         if include_long:
@@ -286,9 +282,7 @@ class MemoryManager:
                 query_text = current_query
             elif context.short_term:
                 # 使用最近的对话作为查询
-                query_text = " ".join(
-                    [msg.content for msg in context.short_term[-3:]]
-                )
+                query_text = " ".join([msg.content for msg in context.short_term[-3:]])
             else:
                 query_text = None
 
@@ -369,6 +363,4 @@ class MemoryManager:
         if hasattr(self.embedding_model, "embed"):
             return await self.embedding_model.embed(text)
         else:
-            raise NotImplementedError(
-                "embedding_model must implement embed() method"
-            )
+            raise NotImplementedError("embedding_model must implement embed() method")

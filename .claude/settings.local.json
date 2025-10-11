@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//Users/niko/**)",
+      "Bash(uv run pytest:*)",
+      "Bash(python -m pytest tests/test_api/test_chat.py -v)",
+      "Bash(uv run python -m pytest:*)",
+      "Bash(uv add:*)",
+      "Bash(uv run ruff format:*)",
+      "Bash(uv run ruff check:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}

@@ -7,15 +7,16 @@
 """
 
 import asyncio
+
 from app.agents.chat_agent import ChatAgent
 from app.config import Settings
 
 
 async def test_with_exa():
     """测试带 Exa 搜索的 Agent"""
-    print("="*60)
+    print("=" * 60)
     print("测试 Exa 搜索集成")
-    print("="*60)
+    print("=" * 60)
 
     settings = Settings()
 
@@ -54,12 +55,12 @@ async def test_with_exa():
     print("   问题: 什么是Python？")
     print("   助手: ", end="", flush=True)
 
-    response2, _, usage2 = await agent.execute(
-        "用一句话介绍什么是Python编程语言"
-    )
+    response2, _, usage2 = await agent.execute("用一句话介绍什么是Python编程语言")
     print(response2)
     if usage2:
-        print(f"   Token使用: {usage2.prompt_tokens}+{usage2.completion_tokens}={usage2.total_tokens}")
+        print(
+            f"   Token使用: {usage2.prompt_tokens}+{usage2.completion_tokens}={usage2.total_tokens}"
+        )
     print()
 
     # 测试3: 实时信息查询
@@ -73,7 +74,9 @@ async def test_with_exa():
         )
         print(response3)
         if usage3:
-            print(f"   Token使用: {usage3.prompt_tokens}+{usage3.completion_tokens}={usage3.total_tokens}")
+            print(
+                f"   Token使用: {usage3.prompt_tokens}+{usage3.completion_tokens}={usage3.total_tokens}"
+            )
         print()
 
     # 清理资源
@@ -83,9 +86,9 @@ async def test_with_exa():
 
 async def test_without_exa():
     """测试没有 Exa 时的降级行为"""
-    print("="*60)
+    print("=" * 60)
     print("测试未配置 Exa 时的降级行为")
-    print("="*60)
+    print("=" * 60)
 
     # 临时移除 Exa API Key
     settings = Settings()
@@ -112,7 +115,7 @@ async def main():
         # 测试带 Exa 的完整功能
         await test_with_exa()
 
-        print("\n" + "="*60 + "\n")
+        print("\n" + "=" * 60 + "\n")
 
         # 测试降级行为
         # await test_without_exa()
@@ -120,6 +123,7 @@ async def main():
     except Exception as e:
         print(f"\n❌ 测试失败: {e}")
         import traceback
+
         traceback.print_exc()
 
 

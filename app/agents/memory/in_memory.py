@@ -2,7 +2,6 @@
 
 import uuid
 from datetime import datetime
-from typing import Dict, List, Optional
 
 from app.agents.memory.base import MemoryStoreBase
 from app.schemas.chat import Message
@@ -26,14 +25,14 @@ class InMemoryStore(MemoryStoreBase):
             max_history_length: 每个会话保留的最大消息数
         """
         self.max_history_length = max_history_length
-        self._storage: Dict[str, List[Dict]] = {}
+        self._storage: dict[str, list[dict]] = {}
 
     async def add_message(
         self,
         session_id: str,
         role: str,
         content: str,
-        metadata: Optional[Dict] = None,
+        metadata: dict | None = None,
     ) -> str:
         """添加消息到内存."""
         message_id = str(uuid.uuid4())
@@ -52,17 +51,15 @@ class InMemoryStore(MemoryStoreBase):
 
         # 保留最近 N 条消息（借鉴当前 ChatAgent 的逻辑）
         if len(self._storage[session_id]) > self.max_history_length * 2:
-            self._storage[session_id] = self._storage[session_id][
-                -self.max_history_length * 2 :
-            ]
+            self._storage[session_id] = self._storage[session_id][-self.max_history_length * 2 :]
 
         return message_id
 
     async def get_messages(
         self,
         session_id: str,
-        limit: Optional[int] = None,
-    ) -> List[Message]:
+        limit: int | None = None,
+    ) -> list[Message]:
         """获取会话消息."""
         messages_data = self._storage.get(session_id, [])
 
@@ -87,9 +84,7 @@ class InMemoryStore(MemoryStoreBase):
     async def delete_message(self, message_id: str) -> None:
         """删除单条消息（内存版本遍历所有会话）."""
         for session_id, messages in self._storage.items():
-            self._storage[session_id] = [
-                msg for msg in messages if msg["id"] != message_id
-            ]
+            self._storage[session_id] = [msg for msg in messages if msg["id"] != message_id]
 
     async def cleanup(self) -> None:
         """清理资源（清空内存）."""

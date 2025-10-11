@@ -62,8 +62,7 @@ class LiteLLMEmbeddings:
             if response and response.data and len(response.data) > 0:
                 embedding = response.data[0]["embedding"]
                 logger.debug(
-                    f"Generated embedding for text: {text[:50]}... "
-                    f"(dimension: {len(embedding)})"
+                    f"Generated embedding for text: {text[:50]}... (dimension: {len(embedding)})"
                 )
                 return embedding
             else:
@@ -148,9 +147,7 @@ class DashScopeEmbeddings:
             base_url=self.base_url,
         )
 
-        logger.info(
-            f"Initialized DashScope Embeddings: model={model}, base_url={base_url}"
-        )
+        logger.info(f"Initialized DashScope Embeddings: model={model}, base_url={base_url}")
 
     async def embed(self, text: str) -> list[float]:
         """
@@ -177,8 +174,7 @@ class DashScopeEmbeddings:
             if response and response.data and len(response.data) > 0:
                 embedding = response.data[0].embedding
                 logger.debug(
-                    f"Generated embedding for text: {text[:50]}... "
-                    f"(dimension: {len(embedding)})"
+                    f"Generated embedding for text: {text[:50]}... (dimension: {len(embedding)})"
                 )
                 return embedding
             else:

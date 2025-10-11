@@ -52,15 +52,15 @@ async def test_chat_agent_validation(chat_agent: ChatAgent) -> None:
 @pytest.mark.asyncio
 async def test_chat_agent_conversation_history(chat_agent: ChatAgent) -> None:
     """测试对话历史管理."""
-    assert len(chat_agent.get_history()) == 0
+    assert len(await chat_agent.get_history()) == 0
 
     # 添加消息到历史
-    chat_agent._update_history("你好", "你好！我是助手")
-    assert len(chat_agent.get_history()) == 2
+    await chat_agent._update_history("你好", "你好！我是助手")
+    assert len(await chat_agent.get_history()) == 2
 
     # 清空历史
-    chat_agent.clear_history()
-    assert len(chat_agent.get_history()) == 0
+    await chat_agent.clear_history()
+    assert len(await chat_agent.get_history()) == 0
 
 
 @pytest.mark.asyncio
@@ -68,20 +68,20 @@ async def test_chat_agent_history_limit(chat_agent: ChatAgent) -> None:
     """测试对话历史长度限制."""
     # 添加超过限制的消息
     for i in range(15):
-        chat_agent._update_history(f"消息 {i}", f"回复 {i}")
+        await chat_agent._update_history(f"消息 {i}", f"回复 {i}")
 
-    # 历史应该被限制在 10 条消息（5 轮对话）
-    assert len(chat_agent.get_history()) == 10
+    # 历史应该被限制在 20 条消息（10 轮对话，每轮 2 条消息）
+    assert len(await chat_agent.get_history()) == 20
 
 
 @pytest.mark.asyncio
 async def test_chat_agent_cleanup(chat_agent: ChatAgent) -> None:
     """测试资源清理."""
-    chat_agent._update_history("测试", "回复")
-    assert len(chat_agent.get_history()) > 0
+    await chat_agent._update_history("测试", "回复")
+    assert len(await chat_agent.get_history()) > 0
 
     await chat_agent.cleanup()
-    assert len(chat_agent.get_history()) == 0
+    assert len(await chat_agent.get_history()) == 0
     assert not chat_agent.is_initialized
 
 

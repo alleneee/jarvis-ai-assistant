@@ -97,9 +97,7 @@ class LLMFactExtractor:
                 messages=[
                     {
                         "role": "system",
-                        "content": self.FACT_EXTRACTION_PROMPT.format(
-                            messages=formatted_messages
-                        ),
+                        "content": self.FACT_EXTRACTION_PROMPT.format(messages=formatted_messages),
                     }
                 ],
                 response_format={"type": "json_object"},
@@ -188,9 +186,7 @@ class LLMFactExtractor:
             data = json.loads(response)
 
             action = MemoryAction(**data)
-            logger.info(
-                f"Decided action: {action.type} for fact: {new_fact[:50]}..."
-            )
+            logger.info(f"Decided action: {action.type} for fact: {new_fact[:50]}...")
             return action
 
         except Exception as e:

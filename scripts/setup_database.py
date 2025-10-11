@@ -26,9 +26,7 @@ async def setup_database():
 
         # 检查 jarvis 数据库是否存在
         print("\n2. 检查 jarvis 数据库...")
-        result = await conn.fetchval(
-            "SELECT 1 FROM pg_database WHERE datname = 'jarvis'"
-        )
+        result = await conn.fetchval("SELECT 1 FROM pg_database WHERE datname = 'jarvis'")
 
         if result:
             print("✅ jarvis 数据库已存在")
@@ -72,9 +70,7 @@ async def setup_database():
 
         # 检查 pgvector 扩展
         print("\n4. 检查 pgvector 扩展...")
-        result = await conn.fetchval(
-            "SELECT 1 FROM pg_extension WHERE extname = 'vector'"
-        )
+        result = await conn.fetchval("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
 
         if result:
             print("✅ pgvector 扩展已启用")
@@ -109,9 +105,7 @@ async def setup_database():
             )
 
             # 查询测试
-            result = await conn.fetchval(
-                "SELECT embedding FROM test_vectors LIMIT 1"
-            )
+            result = await conn.fetchval("SELECT embedding FROM test_vectors LIMIT 1")
 
             # 清理测试表
             await conn.execute("DROP TABLE test_vectors")

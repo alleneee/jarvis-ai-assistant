@@ -3,14 +3,15 @@
 """
 
 import asyncio
+
 from app.agents.chat_agent import ChatAgent
 from app.config import Settings
 
 
 async def main():
-    print("="*60)
+    print("=" * 60)
     print("简化版 Exa 搜索测试")
-    print("="*60)
+    print("=" * 60)
 
     settings = Settings()
 

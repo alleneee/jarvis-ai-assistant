@@ -1,16 +1,20 @@
 """FastAPI 应用主入口."""
 
 import logging
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.v1 import chat
+from app.api.v1 import chat, voice
 from app.config import Settings, get_settings
-from app.core.middleware import LoggingMiddleware, RequestIDMiddleware
+from app.core.middleware import (
+    ExceptionHandlerMiddleware,
+    LoggingMiddleware,
+    RequestIDMiddleware,
+)
 
 # 配置日志
 logging.basicConfig(
@@ -48,6 +52,7 @@ def _configure_cors(app: FastAPI, settings: Settings) -> None:
 def _register_routes(app: FastAPI, settings: Settings) -> None:
     """注册路由."""
     app.include_router(chat.router, prefix="/api/v1")
+    app.include_router(voice.router, prefix="/api/v1")
 
     @app.get("/health", tags=["health"])
     async def health_check() -> JSONResponse:
@@ -87,6 +92,9 @@ def create_app() -> FastAPI:
     )
 
     _configure_cors(app, settings)
+    # 注意中间件注册顺序：后注册的先执行
+    # 执行顺序: RequestID -> Logging -> ExceptionHandler -> 路由处理
+    app.add_middleware(ExceptionHandlerMiddleware)
     app.add_middleware(LoggingMiddleware)
     app.add_middleware(RequestIDMiddleware)
     _register_routes(app, settings)
