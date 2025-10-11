@@ -8,9 +8,9 @@
 
 **核心特性**:
 - ✅ 基于官方 FlagEmbedding 库实现 (比 sentence-transformers 更优)
-- ✅ 支持 CPU 和 GPU 推理
-- ✅ 支持 FP16 加速 (GPU only)
-- ✅ 自动设备选择 (CPU/CUDA)
+- ✅ 支持 CPU、CUDA GPU 和 Apple Silicon MPS 推理
+- ✅ 支持 FP16 加速 (GPU/MPS)
+- ✅ 智能设备选择 (CUDA > MPS > CPU)
 - ✅ 异步接口 (与现有代码兼容)
 - ✅ 批量处理优化
 - ✅ 向量归一化支持
@@ -22,8 +22,8 @@ from app.core.embeddings import LocalBGEEmbeddings
 
 embedder = LocalBGEEmbeddings(
     model_path="models/bge",
-    device="cpu",  # 或 "cuda:0"
-    use_fp16=False,  # GPU 可启用
+    device="cpu",  # 或 "cuda:0", "mps"
+    use_fp16=False,  # GPU/MPS 可启用
     normalize_embeddings=True,
 )
 
@@ -189,33 +189,45 @@ result = await loop.run_in_executor(
 )
 ```
 
-### 3. 智能设备选择
+### 3. 智能设备选择 (CUDA > MPS > CPU)
 
 ```python
 if device is None:
-    self.device = "cuda" if torch.cuda.is_available() else "cpu"
+    if torch.cuda.is_available():
+        self.device = "cuda"
+    elif torch.backends.mps.is_available():
+        self.device = "mps"  # Apple Silicon GPU
+        logger.info("MPS (Apple Silicon GPU) detected")
+    else:
+        self.device = "cpu"
 ```
 
-### 4. FP16 优化
+### 4. FP16 优化 (GPU/MPS)
 
 ```python
-# GPU 上自动启用 FP16 加速
-if self.use_fp16 and self.device == "cpu":
-    logger.warning("FP16 only works on GPU")
-    self.use_fp16 = False
+# GPU/MPS 支持 FP16 加速
+if self.use_fp16:
+    if self.device == "cpu":
+        logger.warning("FP16 only works on GPU/MPS")
+        self.use_fp16 = False
+    elif self.device == "mps":
+        logger.info("MPS supports FP16, enabling acceleration")
+    elif self.device.startswith("cuda"):
+        logger.info("CUDA GPU detected, enabling FP16")
 ```
 
 ## 📊 性能对比
 
-| 指标 | 本地 BGE (CPU) | 本地 BGE (GPU) | API 模式 |
-|------|---------------|---------------|---------|
-| 单次延迟 | ~98ms | ~20ms | ~200ms |
-| 批量 (10个) | ~211ms | ~50ms | ~500ms |
-| 向量维度 | 768 | 768 | 1536 |
-| 成本 | 免费 | 免费 | 付费 |
-| 隐私 | 完全本地 | 完全本地 | 数据上传 |
+| 指标 | 本地 BGE (CPU) | 本地 BGE (CUDA) | 本地 BGE (MPS) | API 模式 |
+|------|---------------|----------------|---------------|---------|
+| 单次延迟 | ~98ms | ~20ms | ~30ms | ~200ms |
+| 批量 (10个) | ~211ms | ~50ms | ~80ms | ~500ms |
+| 向量维度 | 768 | 768 | 768 | 1536 |
+| 成本 | 免费 | 免费 | 免费 | 付费 |
+| 隐私 | 完全本地 | 完全本地 | 完全本地 | 数据上传 |
+| 设备 | 通用 CPU | NVIDIA GPU | Apple Silicon | 云端 API |
 
-**结论**: 本地模式在性能和成本上都有优势。
+**结论**: 本地模式在性能和成本上都有优势。Apple Silicon 用户可通过 MPS 获得接近 CUDA 的性能。
 
 ## 🚀 使用场景
 

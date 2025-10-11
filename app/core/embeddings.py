@@ -225,7 +225,12 @@ class LocalBGEEmbeddings:
     本地 BGE Embedding 模型封装 (基于 FlagEmbedding 官方库).
 
     使用 FlagEmbedding 提供的 FlagModel,性能更优,支持更多特性。
-    支持 CPU 和 GPU 推理。
+    支持 CPU、CUDA GPU 和 Apple Silicon MPS 推理。
+
+    设备自动选择优先级: CUDA > MPS > CPU
+    - CUDA: NVIDIA GPU 加速
+    - MPS: Apple Silicon (M1/M2/M3) GPU 加速
+    - CPU: 通用 CPU 推理
 
     参考文档:
     - https://github.com/FlagOpen/FlagEmbedding
@@ -246,9 +251,10 @@ class LocalBGEEmbeddings:
 
         Args:
             model_path: 模型文件路径 (默认: models/bge)
-            device: 推理设备 (None=自动选择, 'cpu', 'cuda:0')
+            device: 推理设备 (None=自动选择, 'cpu', 'cuda:0', 'mps')
+                   自动选择优先级: CUDA > MPS > CPU
             normalize_embeddings: 是否归一化向量 (默认: True, 推荐用于余弦相似度)
-            use_fp16: 是否使用 FP16 加速推理 (仅 GPU, 默认: False)
+            use_fp16: 是否使用 FP16 加速推理 (GPU/MPS 支持, 默认: False)
             query_instruction_for_retrieval: 检索查询的指令前缀 (可选)
             **kwargs: 传递给 FlagModel 的其他参数
         """
@@ -258,16 +264,27 @@ class LocalBGEEmbeddings:
         self.query_instruction = query_instruction_for_retrieval
         self.kwargs = kwargs
 
-        # 自动选择设备
+        # 自动选择设备 (优先级: CUDA > MPS > CPU)
         if device is None:
-            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+            if torch.cuda.is_available():
+                self.device = "cuda"
+            elif torch.backends.mps.is_available():
+                self.device = "mps"
+                logger.info("MPS (Apple Silicon GPU) detected, using MPS acceleration")
+            else:
+                self.device = "cpu"
         else:
             self.device = device
 
-        # FP16 仅在 GPU 上有效
-        if self.use_fp16 and self.device == "cpu":
-            logger.warning("FP16 only works on GPU, falling back to FP32 on CPU")
-            self.use_fp16 = False
+        # FP16 支持检查
+        if self.use_fp16:
+            if self.device == "cpu":
+                logger.warning("FP16 only works on GPU/MPS, falling back to FP32 on CPU")
+                self.use_fp16 = False
+            elif self.device == "mps":
+                logger.info("MPS supports FP16, enabling FP16 acceleration")
+            elif self.device.startswith("cuda"):
+                logger.info("CUDA GPU detected, enabling FP16 acceleration")
 
         logger.info(
             f"Initializing LocalBGE with FlagModel: model_path={self.model_path}, "

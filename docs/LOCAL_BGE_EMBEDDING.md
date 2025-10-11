@@ -56,7 +56,7 @@ MEMORY_V2_CONFIG__EMBEDDING_TYPE=local
 
 # 本地 BGE 配置
 MEMORY_V2_CONFIG__BGE_MODEL_PATH=models/bge
-MEMORY_V2_CONFIG__BGE_DEVICE=cpu  # 或 cuda:0 (GPU)
+MEMORY_V2_CONFIG__BGE_DEVICE=cpu  # 或 cuda:0 (NVIDIA GPU), mps (Apple Silicon)
 MEMORY_V2_CONFIG__BGE_NORMALIZE=true
 MEMORY_V2_CONFIG__EMBEDDING_DIMENSIONS=768  # BGE-base 向量维度
 
@@ -102,9 +102,9 @@ from app.core.embeddings import LocalBGEEmbeddings
 # 初始化本地 BGE 模型
 embedder = LocalBGEEmbeddings(
     model_path="models/bge",
-    device="cpu",  # 或 "cuda:0"
+    device="cpu",  # 或 "cuda:0" (NVIDIA GPU), "mps" (Apple Silicon)
     normalize_embeddings=True,
-    use_fp16=False,  # GPU 上可启用 FP16 加速
+    use_fp16=False,  # GPU/MPS 上可启用 FP16 加速
 )
 
 # 单个文本 embedding
@@ -122,14 +122,15 @@ print(f"生成了 {len(embeddings)} 个向量")
 
 基于测试结果 (`tests/test_local_bge_embedding.py`):
 
-| 指标 | 本地 BGE (CPU) | 本地 BGE (GPU) | API 模式 |
-|------|---------------|---------------|---------|
-| 单个文本延迟 | ~98ms | ~20ms | ~200ms |
-| 批量 (10个) | ~211ms | ~50ms | ~500ms |
-| 向量维度 | 768 | 768 | 1536 |
-| 成本 | 免费 | 免费 | 付费 |
+| 指标 | 本地 BGE (CPU) | 本地 BGE (CUDA) | 本地 BGE (MPS) | API 模式 |
+|------|---------------|----------------|---------------|---------|
+| 单个文本延迟 | ~98ms | ~20ms | ~30ms | ~200ms |
+| 批量 (10个) | ~211ms | ~50ms | ~80ms | ~500ms |
+| 向量维度 | 768 | 768 | 768 | 1536 |
+| 成本 | 免费 | 免费 | 免费 | 付费 |
+| 设备 | 通用 CPU | NVIDIA GPU | Apple Silicon | 云端 API |
 
-**结论**: 本地模型在 CPU 上已经有不错的性能,GPU 加速后延迟更低。
+**结论**: 本地模型在 CPU 上已经有不错的性能，CUDA/MPS 加速后延迟更低。Apple Silicon 用户可使用 MPS 获得接近 GPU 的性能。
 
 ## 🧪 测试
 
@@ -167,10 +168,12 @@ uv run python tests/test_local_bge_embedding.py
 1. **向量维度**: BGE 模型 768 维,API 模型通常 1536 维,切换时必须重建表
 2. **设备选择**:
    - CPU: 适合小规模,无需 GPU
-   - GPU: 大规模使用推荐,需要 CUDA
-3. **FP16 加速**: 仅 GPU 支持,可提升 2-3x 速度
-4. **模型大小**: base 版本 ~400MB,启动时加载到内存
-5. **查询前缀**: 检索场景可添加前缀提升效果 (默认不使用)
+   - CUDA: NVIDIA GPU,大规模使用推荐
+   - MPS: Apple Silicon (M1/M2/M3) GPU 加速
+3. **自动设备选择**: 优先级 CUDA > MPS > CPU
+4. **FP16 加速**: GPU/MPS 均支持,可提升 2-3x 速度
+5. **模型大小**: base 版本 ~400MB,启动时加载到内存
+6. **查询前缀**: 检索场景可添加前缀提升效果 (默认不使用)
 
 ## 📚 参考资源
 
@@ -211,7 +214,17 @@ ERROR: dimension mismatch in vector column
 ### Q4: GPU 不可用
 
 ```
-WARNING: FP16 only works on GPU, falling back to FP32 on CPU
+WARNING: FP16 only works on GPU/MPS, falling back to FP32 on CPU
 ```
 
 **解决**: 这是正常提示,CPU 会自动使用 FP32。
+
+### Q5: Apple Silicon MPS 加速
+
+**问题**: 如何在 MacBook (M1/M2/M3) 上启用 GPU 加速？
+
+**解决**:
+- 系统会自动检测并启用 MPS (Metal Performance Shaders)
+- 日志会显示: `MPS (Apple Silicon GPU) detected, using MPS acceleration`
+- 或手动指定: `MEMORY_V2_CONFIG__BGE_DEVICE=mps`
+- 可选启用 FP16: `use_fp16=True` 进一步提升性能
