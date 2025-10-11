@@ -89,13 +89,31 @@ class MemoryV2Config(BaseModel):
     )
 
     # Embedding 配置
+    embedding_type: str = Field(
+        default="api",
+        description="Embedding 类型: api (LiteLLM/DashScope), local (本地 BGE 模型)",
+    )
     embedding_model: str = Field(
         default="text-embedding-3-small",
-        description="Embedding 模型名称",
+        description="Embedding 模型名称 (API 模式使用)",
     )
     embedding_dimensions: int = Field(
         default=1536,
-        description="Embedding 向量维度",
+        description="Embedding 向量维度 (API: 1536, BGE: 768)",
+    )
+
+    # 本地 BGE 配置
+    bge_model_path: str = Field(
+        default="models/bge",
+        description="本地 BGE 模型路径",
+    )
+    bge_device: str | None = Field(
+        default=None,
+        description="BGE 推理设备 (None=自动, cpu, cuda:0)",
+    )
+    bge_normalize: bool = Field(
+        default=True,
+        description="是否归一化 BGE 向量 (推荐 True)",
     )
 
     # 事实抽取配置

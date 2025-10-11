@@ -156,11 +156,13 @@ app/
   - `LLMFactExtractor`: 使用 LLM 自动从对话中提取事实
   - `PostgresLongTermStore`: PostgreSQL + pgvector 向量存储
   - `InMemoryShortTermStore`: 基于 deque 的短期记忆
+  - **Embedding 模型**: 支持 API (LiteLLM/DashScope) 和本地 BGE 模型
 - 功能特性:
   - 自动事实抽取（ADD/UPDATE/DELETE/NONE 决策）
   - 语义搜索（余弦相似度）
   - 软删除和变更历史追踪
   - 优雅降级（数据库不可用时自动禁用）
+  - **灵活的 Embedding**: 可选择在线 API 或本地模型 (BGE)
 
 #### 3. 多模型支持（LiteLLM）
 - 通过 LiteLLM 统一接口适配多个 LLM 提供商
@@ -365,6 +367,33 @@ class ChatAgent(BaseAgent):
 3. LiteLLM 自动处理模型路由
 
 ### 使用 Memory V2
+
+#### 配置 Embedding 模型
+
+Memory V2 支持两种 embedding 模式:
+
+**本地模式 (推荐,免费无限制)**:
+```bash
+# .env 配置
+MEMORY_V2_CONFIG__EMBEDDING_TYPE=local
+MEMORY_V2_CONFIG__BGE_MODEL_PATH=models/bge
+MEMORY_V2_CONFIG__BGE_DEVICE=cpu  # 或 cuda:0
+MEMORY_V2_CONFIG__EMBEDDING_DIMENSIONS=768
+```
+
+**API 模式 (需要 API Key)**:
+```bash
+# .env 配置
+MEMORY_V2_CONFIG__EMBEDDING_TYPE=api
+MEMORY_V2_CONFIG__EMBEDDING_MODEL=text-embedding-3-small
+MEMORY_V2_CONFIG__EMBEDDING_DIMENSIONS=1536
+DASHSCOPE_API_KEY=your-key  # 或使用 OpenAI
+```
+
+详细配置见: `docs/LOCAL_BGE_EMBEDDING.md`
+
+#### 使用示例
+
 ```python
 # 在 ChatAgent 中已集成，自动使用
 # 查看日志确认事实抽取:
@@ -530,6 +559,8 @@ INFO: Extracted 0 facts from conversation
 - **ReDoc**: http://localhost:8000/redoc
 - **健康检查**: http://localhost:8000/health
 - **Memory V2**: `app/agents/memory_v2/README.md`
+- **本地 Embedding**: `docs/LOCAL_BGE_EMBEDDING.md` ⭐ 新增
+- **Embedding 实现**: `docs/EMBEDDING_IMPLEMENTATION_SUMMARY.md` ⭐ 新增
 - **代码质量标准**: `docs/code-quality-standards.md`
 - **项目总结**: `docs/PROJECT_SUMMARY.md`
 - **Memory V2 集成**: `docs/MEMORY_V2_INTEGRATION_SUMMARY.md`

@@ -2,7 +2,8 @@
 
 import logging
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from typing import Any
 
 from agno.agent import Agent, RunOutput
 from agno.models.litellm import LiteLLM
@@ -11,8 +12,8 @@ from agno.tools.exa import ExaTools
 from app.agents.base import BaseAgent
 from app.agents.memory import MemoryStoreBase, create_memory_store
 from app.agents.memory_v2 import MemoryManager
+from app.api.deps import get_embedding_model
 from app.config import Settings
-from app.core.embeddings import DashScopeEmbeddings
 from app.core.exceptions import AgentExecutionError, AgentValidationError
 from app.core.llm_wrapper import AgnoLLMWrapper
 from app.schemas.chat import Message, StreamChunk, UsageInfo
@@ -38,17 +39,19 @@ class ChatAgent(BaseAgent):
         # 简单记忆管理：用于对话历史
         self.memory_store: MemoryStoreBase = create_memory_store(settings.memory_config)
 
-        # 会话 ID：每个 ChatAgent 实例对应一个会话
+        # 会话 ID：初始化为配置指定或随机 UUID，可在执行时覆盖
         self.session_id = settings.memory_config.session_id or str(uuid.uuid4())
 
         # Memory V2：多维度记忆管理（长期知识）
         self.memory_v2: MemoryManager | None = None
-        # 使用会话 ID 作为用户 ID（或者可以从其他地方获取）
+        # 默认使用会话 ID 作为用户 ID
         self.user_id = self.session_id
 
         # 语音功能（可选）
         self.voice_manager: VoiceManager | None = None
         self.voice_enabled = False
+        # 本地会话缓存，用于快速访问当前会话历史（避免在测试或失败情况下丢失）
+        self._conversation_cache: list[Message] = []
 
     async def initialize(self) -> None:
         """初始化 Agno Agent and Memory V2."""
@@ -93,12 +96,8 @@ class ChatAgent(BaseAgent):
             # 创建 LLM 封装（用于事实抽取）
             llm_wrapper = AgnoLLMWrapper(self._model)
 
-            # 创建 Embedding 模型（使用阿里云百炼）
-            embedding_model = DashScopeEmbeddings(
-                model=self.settings.dashscope_embedding_model,
-                api_key=self.settings.dashscope_api_key,
-                base_url=self.settings.dashscope_base_url,
-            )
+            # 创建 Embedding 模型（根据配置选择 API 或本地实现）
+            embedding_model = get_embedding_model()
 
             # 创建 MemoryManager
             self.memory_v2 = MemoryManager(
@@ -137,22 +136,24 @@ class ChatAgent(BaseAgent):
     async def execute(
         self,
         user_message: str,
-        model: str | None = None,  # noqa: ARG002  # type: ignore[arg-type]
+        model: str | None = None,
         stream: bool = False,
-        temperature: float | None = None,  # noqa: ARG002  # type: ignore[arg-type]
-        max_tokens: int | None = None,  # noqa: ARG002  # type: ignore[arg-type]
-        include_history: bool = True,  # noqa: ARG002  # type: ignore[arg-type]
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        session_id: str | None = None,
+        conversation_history: Sequence[Message] | None = None,
     ) -> tuple[str, str, UsageInfo | None] | AsyncIterator[StreamChunk]:
         """
         执行聊天任务.
 
         Args:
             user_message: 用户消息
-            model: 指定的模型（保留用于 API 兼容性，暂未使用）
+            model: 指定的模型
             stream: 是否流式响应
-            temperature: 温度参数（保留用于 API 兼容性，暂未使用）
-            max_tokens: 最大 token 数（保留用于 API 兼容性，暂未使用）
-            include_history: 是否包含对话历史（保留用于 API 兼容性，暂未使用）
+            temperature: 温度参数
+            max_tokens: 最大 token 数
+            session_id: 会话 ID（用于跨请求共享上下文）
+            conversation_history: 外部传入的对话历史
 
         Returns:
             非流式: (回复, 模型, 使用信息)
@@ -164,12 +165,24 @@ class ChatAgent(BaseAgent):
         if not user_message or not user_message.strip():
             raise AgentValidationError("用户消息不能为空")
 
-        logger.info(f"Executing chat with message: {user_message[:50]}...")
+        logger.info(
+            "Executing chat",
+            extra={
+                "preview": user_message[:50],
+                "model": model or self.settings.default_model,
+                "stream": stream,
+                "session_id": session_id,
+            },
+        )
+
+        self._prepare_session(session_id)
+        await self._sync_external_history(conversation_history)
+        self._configure_model(model, temperature, max_tokens)
 
         try:
             if stream:
-                return self._execute_stream(user_message)
-            return await self._execute_sync(user_message)
+                return self._execute_stream(user_message, temperature, max_tokens)
+            return await self._execute_sync(user_message, temperature, max_tokens)
         except Exception as e:
             logger.error(f"Chat execution failed: {e}")
             raise AgentExecutionError(f"执行失败: {e}")
@@ -177,17 +190,22 @@ class ChatAgent(BaseAgent):
     async def _execute_sync(
         self,
         user_message: str,
+        temperature: float | None,
+        max_tokens: int | None,
     ) -> tuple[str, str, UsageInfo | None]:
         """执行非流式聊天."""
         if not self._agent:
             raise AgentExecutionError("Agent 未初始化")
 
+        messages_payload = await self._build_messages(user_message)
+        run_kwargs = self._build_run_kwargs(temperature, max_tokens)
+
         # 使用 Agno 的 run 方法
-        response: RunOutput = await self._agent.arun(user_message)
+        response: RunOutput = await self._agent.arun(messages_payload, **run_kwargs)
 
         # 提取响应内容
         content = response.content or ""
-        model_used = self.settings.default_model
+        model_used = self._model.id if self._model else self.settings.default_model
 
         # 提取使用信息
         usage = None
@@ -206,42 +224,162 @@ class ChatAgent(BaseAgent):
     async def _execute_stream(
         self,
         user_message: str,
+        temperature: float | None,
+        max_tokens: int | None,
     ) -> AsyncIterator[StreamChunk]:
         """执行流式聊天."""
         if not self._agent:
             raise AgentExecutionError("Agent 未初始化")
 
         full_response = []
+        messages_payload = await self._build_messages(user_message)
+        run_kwargs = self._build_run_kwargs(temperature, max_tokens)
 
         # 使用 Agno 的流式 API
-        async for chunk in self._agent.arun(user_message, stream=True):
+        async for chunk in self._agent.arun(messages_payload, stream=True, **run_kwargs):
             content = chunk.content or ""
             full_response.append(content)
 
             yield StreamChunk(
                 content=content,
                 finish_reason=chunk.event if hasattr(chunk, "event") else None,
-                model_used=self.settings.default_model,
+                model_used=self._model.id if self._model else self.settings.default_model,
             )
 
         # 更新对话历史
         complete_response = "".join(full_response)
         await self._update_history(user_message, complete_response)
 
+    def _prepare_session(self, session_id: str | None) -> None:
+        """确保当前会话 ID 和用户 ID 有效."""
+        if session_id:
+            if session_id != self.session_id:
+                self.session_id = session_id
+                self.user_id = session_id
+                # 切换会话时刷新本地缓存
+                self._conversation_cache = []
+        elif not self.session_id:
+            self.session_id = str(uuid.uuid4())
+            self.user_id = self.session_id
+
+    async def _sync_external_history(self, conversation_history: Sequence[Message] | None) -> None:
+        """根据外部提供的历史同步内存存储."""
+        if not conversation_history:
+            return
+
+        await self.memory_store.clear_session(self.session_id)
+        self._conversation_cache = []
+        for msg in conversation_history:
+            await self.memory_store.add_message(
+                session_id=self.session_id,
+                role=msg.role,
+                content=msg.content,
+            )
+            self._append_to_cache(msg.role, msg.content)
+
+    def _configure_model(
+        self,
+        model: str | None,
+        temperature: float | None,
+        max_tokens: int | None,
+    ) -> None:
+        """根据请求配置模型参数."""
+        target_model = model or self.settings.default_model
+
+        if not self._model or self._model.id != target_model:
+            api_key = self._resolve_model_api_key(target_model)
+            self._model = LiteLLM(
+                id=target_model,
+                api_key=api_key,
+            )
+            if self._agent:
+                self._agent.model = self._model
+
+        # 同步温度和最大 token
+        self._model.temperature = temperature if temperature is not None else self.settings.temperature
+        self._model.max_tokens = max_tokens or self.settings.max_tokens
+
+    async def _build_messages(self, user_message: str) -> list[dict[str, str]]:
+        """构造发送给 LLM 的消息序列."""
+        history_messages = await self.memory_store.get_messages(self.session_id)
+        if not history_messages and self._conversation_cache:
+            history_messages = list(self._conversation_cache)
+
+        formatted = [
+            {"role": msg.role, "content": msg.content}
+            for msg in history_messages
+        ]
+        formatted.append({"role": "user", "content": user_message})
+        return formatted
+
+    def _build_run_kwargs(
+        self,
+        temperature: float | None,
+        max_tokens: int | None,
+    ) -> dict[str, Any]:
+        """构造传递给 Agent.run 的参数."""
+        kwargs: dict[str, Any] = {
+            "user_id": self.user_id,
+            "session_id": self.session_id,
+        }
+
+        if temperature is not None:
+            kwargs["temperature"] = temperature
+        if max_tokens is not None:
+            kwargs["max_tokens"] = max_tokens
+
+        return kwargs
+
+    def _append_to_cache(self, role: str, content: str) -> None:
+        """在本地缓存中追加一条消息并截断到配置的长度."""
+        self._conversation_cache.append(
+            Message(
+                role=role,
+                content=content,
+            )
+        )
+        max_items = self.settings.memory_config.max_history_length * 2
+        if len(self._conversation_cache) > max_items:
+            self._conversation_cache = self._conversation_cache[-max_items:]
+
+    def _resolve_model_api_key(self, model_id: str) -> str | None:
+        """根据模型名称解析需要的 API Key."""
+        if model_id.startswith("deepseek"):
+            return self.settings.deepseek_api_key or None
+        if "gpt" in model_id or model_id.startswith("o"):
+            return self.settings.openai_api_key or None
+        if "claude" in model_id or "anthropic" in model_id:
+            return self.settings.anthropic_api_key or None
+        return None
+
+    def _resolve_embedding_api_key(self) -> str | None:
+        """为 embedding 模型选择可用的 API Key."""
+        if self.settings.openai_api_key:
+            return self.settings.openai_api_key
+        if self.settings.deepseek_api_key:
+            return self.settings.deepseek_api_key
+        return None
+
     async def _update_history(self, user_message: str, assistant_response: str) -> None:
         """更新对话历史（使用记忆存储 + Memory V2）."""
+        if not self.session_id:
+            # 当 session 未初始化时，跳过记忆存储
+            return
+
         # 添加到简单记忆存储（对话历史）
         await self.memory_store.add_message(
             session_id=self.session_id,
             role="user",
             content=user_message,
         )
+        self._append_to_cache("user", user_message)
 
         await self.memory_store.add_message(
             session_id=self.session_id,
             role="assistant",
             content=assistant_response,
         )
+        self._append_to_cache("assistant", assistant_response)
 
         # 添加到 Memory V2（自动提取事实到长期记忆）
         if self.memory_v2:
@@ -268,8 +406,9 @@ class ChatAgent(BaseAgent):
         """清理 Agent 资源（包括记忆存储 + Memory V2）."""
         logger.info("Cleaning up ChatAgent")
 
-        # 清理简单记忆存储
-        await self.memory_store.cleanup()
+        if self.session_id:
+            await self.memory_store.clear_session(self.session_id)
+        self._conversation_cache = []
 
         # 清理 Memory V2
         if self.memory_v2:
@@ -284,10 +423,16 @@ class ChatAgent(BaseAgent):
         self.memory_v2 = None
         self._initialized = False
         logger.info("ChatAgent cleaned up")
+        # 重置会话信息，等待下次 execute 设置
+        base_session = self.settings.memory_config.session_id or str(uuid.uuid4())
+        self.session_id = base_session
+        self.user_id = base_session
+        self._conversation_cache = []
 
     async def clear_history(self) -> None:
         """清空对话历史."""
         await self.memory_store.clear_session(self.session_id)
+        self._conversation_cache = []
         logger.info("Conversation history cleared")
 
     async def get_history(self, limit: int | None = None) -> list[Message]:
@@ -300,7 +445,13 @@ class ChatAgent(BaseAgent):
         Returns:
             消息列表
         """
-        return await self.memory_store.get_messages(self.session_id, limit=limit)
+        messages = await self.memory_store.get_messages(self.session_id, limit=limit)
+        if messages:
+            return messages
+
+        if limit is not None:
+            return self._conversation_cache[-limit:]
+        return list(self._conversation_cache)
 
     # ==================== 语音功能扩展 ====================
 
@@ -425,7 +576,11 @@ class ChatAgent(BaseAgent):
             logger.info(f"Processing text: {user_text[:100]}...")
 
         # Step 2: LLM 处理（统一的对话逻辑，无论输入类型）
-        assistant_text, _, _ = await self._execute_sync(user_text)
+        assistant_text, _, _ = await self._execute_sync(
+            user_message=user_text,
+            temperature=None,
+            max_tokens=None,
+        )
 
         # Step 3: 准备响应
         result = {

@@ -2,9 +2,11 @@
 
 import logging
 import os
+from pathlib import Path
 from typing import Any
 
 import litellm
+import torch
 from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)
@@ -216,3 +218,181 @@ class DashScopeEmbeddings:
         except Exception as e:
             logger.error(f"Failed to generate batch embeddings with DashScope: {e}")
             raise
+
+
+class LocalBGEEmbeddings:
+    """
+    本地 BGE Embedding 模型封装 (基于 FlagEmbedding 官方库).
+
+    使用 FlagEmbedding 提供的 FlagModel,性能更优,支持更多特性。
+    支持 CPU 和 GPU 推理。
+
+    参考文档:
+    - https://github.com/FlagOpen/FlagEmbedding
+    - https://www.modelscope.cn/models/BAAI/bge-base-zh-v1.5
+    """
+
+    def __init__(
+        self,
+        model_path: str | Path = "models/bge",
+        device: str | None = None,
+        normalize_embeddings: bool = True,
+        use_fp16: bool = False,
+        query_instruction_for_retrieval: str | None = None,
+        **kwargs: Any,
+    ):
+        """
+        初始化本地 BGE Embedding 模型.
+
+        Args:
+            model_path: 模型文件路径 (默认: models/bge)
+            device: 推理设备 (None=自动选择, 'cpu', 'cuda:0')
+            normalize_embeddings: 是否归一化向量 (默认: True, 推荐用于余弦相似度)
+            use_fp16: 是否使用 FP16 加速推理 (仅 GPU, 默认: False)
+            query_instruction_for_retrieval: 检索查询的指令前缀 (可选)
+            **kwargs: 传递给 FlagModel 的其他参数
+        """
+        self.model_path = str(Path(model_path).resolve())
+        self.normalize_embeddings = normalize_embeddings
+        self.use_fp16 = use_fp16
+        self.query_instruction = query_instruction_for_retrieval
+        self.kwargs = kwargs
+
+        # 自动选择设备
+        if device is None:
+            self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        else:
+            self.device = device
+
+        # FP16 仅在 GPU 上有效
+        if self.use_fp16 and self.device == "cpu":
+            logger.warning("FP16 only works on GPU, falling back to FP32 on CPU")
+            self.use_fp16 = False
+
+        logger.info(
+            f"Initializing LocalBGE with FlagModel: model_path={self.model_path}, "
+            f"device={self.device}, normalize={normalize_embeddings}, fp16={self.use_fp16}"
+        )
+
+        # 验证模型路径
+        if not Path(self.model_path).exists():
+            raise FileNotFoundError(
+                f"BGE model not found at {self.model_path}. "
+                f"Please download from ModelScope or HuggingFace."
+            )
+
+        # 加载 FlagModel (官方推荐方式)
+        try:
+            # 延迟导入 FlagEmbedding
+            from FlagEmbedding import FlagModel
+
+            self.model = FlagModel(
+                self.model_path,
+                query_instruction_for_retrieval=self.query_instruction,
+                use_fp16=self.use_fp16,
+                devices=self.device,  # FlagModel 使用 devices 参数
+                **kwargs,
+            )
+            logger.info("Successfully loaded BGE model with FlagModel")
+
+        except ImportError:
+            logger.error("FlagEmbedding not installed. Install with: pip install FlagEmbedding")
+            raise
+        except Exception as e:
+            logger.error(f"Failed to load BGE model: {e}")
+            raise
+
+    async def embed(self, text: str) -> list[float]:
+        """
+        将文本转换为向量.
+
+        Args:
+            text: 输入文本
+
+        Returns:
+            向量表示（浮点数列表）
+
+        Raises:
+            Exception: 如果 embedding 失败
+        """
+        try:
+            # 生成向量 (同步方法,在线程池中运行以保持异步)
+            import asyncio
+
+            loop = asyncio.get_event_loop()
+            embedding = await loop.run_in_executor(
+                None,
+                self._encode_single,
+                text,
+            )
+
+            logger.debug(
+                f"Generated embedding for text: {text[:50]}... (dimension: {len(embedding)})"
+            )
+            return embedding.tolist()
+
+        except Exception as e:
+            logger.error(f"Failed to generate embedding with LocalBGE: {e}")
+            raise
+
+    async def embed_batch(self, texts: list[str]) -> list[list[float]]:
+        """
+        批量将文本转换为向量.
+
+        Args:
+            texts: 输入文本列表
+
+        Returns:
+            向量列表
+
+        Raises:
+            Exception: 如果 embedding 失败
+        """
+        try:
+            # 批量生成向量
+            import asyncio
+
+            loop = asyncio.get_event_loop()
+            embeddings = await loop.run_in_executor(
+                None,
+                self._encode_batch,
+                texts,
+            )
+
+            logger.debug(
+                f"Generated {len(embeddings)} embeddings with LocalBGE "
+                f"(dimension: {len(embeddings[0]) if len(embeddings) > 0 else 0})"
+            )
+            return [emb.tolist() for emb in embeddings]
+
+        except Exception as e:
+            logger.error(f"Failed to generate batch embeddings with LocalBGE: {e}")
+            raise
+
+    def _encode_single(self, text: str):
+        """
+        同步单个文本编码 (内部方法).
+
+        FlagModel.encode 自动处理归一化和设备管理。
+        """
+        # FlagModel 的 encode 方法已经内置了归一化选项
+        # 返回 numpy array
+        result = self.model.encode(
+            text,
+            batch_size=1,
+            convert_to_numpy=True,
+        )
+        return result
+
+    def _encode_batch(self, texts: list[str]):
+        """
+        同步批量文本编码 (内部方法).
+
+        FlagModel 自动优化批处理性能。
+        """
+        result = self.model.encode(
+            texts,
+            batch_size=32,  # 批量大小可调整
+            convert_to_numpy=True,
+        )
+        return result
