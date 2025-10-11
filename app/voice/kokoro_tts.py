@@ -37,13 +37,32 @@ class KokoroTTSImplementation:
         Args:
             model_path: Path to Kokoro model file (.pth)
             voices_path: Path to voices directory (default: model_path/voices)
-            device: Device to run on ("cpu" or "cuda")
+            device: Device to run on ("cpu", "cuda", "mps", or "auto")
+                   auto: Automatically select best device (CUDA > MPS > CPU)
             default_voice: Default voice identifier
             default_speed: Default speech speed (0.5-2.0)
         """
         self.model_path = Path(model_path)
         self.voices_path = Path(voices_path) if voices_path else self.model_path.parent / "voices"
-        self.device = device
+
+        # 智能设备选择 (优先级: CUDA > MPS > CPU)
+        if device == "auto":
+            import torch
+
+            if torch.cuda.is_available():
+                self.device = "cuda"
+                logger.info("Kokoro TTS: CUDA GPU detected, using CUDA acceleration")
+            elif torch.backends.mps.is_available():
+                self.device = "mps"
+                logger.info("Kokoro TTS: MPS (Apple Silicon GPU) detected, using MPS acceleration")
+            else:
+                self.device = "cpu"
+                logger.info("Kokoro TTS: Using CPU")
+        else:
+            self.device = device
+            if device == "mps":
+                logger.info("Kokoro TTS: Using MPS (Apple Silicon GPU) acceleration")
+
         self.default_voice = default_voice
         self.default_speed = default_speed
 
@@ -66,6 +85,13 @@ class KokoroTTSImplementation:
                 raise TTSException(
                     "Kokoro library not installed. Install with: pip install kokoro-tts"
                 )
+
+            # Enable MPS fallback for Apple Silicon (官方推荐)
+            if self.device == "mps":
+                import os
+
+                os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+                logger.info("Enabled PYTORCH_ENABLE_MPS_FALLBACK for Apple Silicon GPU")
 
             # Load model in executor to avoid blocking
             loop = asyncio.get_event_loop()

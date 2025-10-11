@@ -38,14 +38,35 @@ class FunASRImplementation:
 
         Args:
             model_dir: Path to SenseVoice model directory
-            device: Device to run model on ("cpu" or "cuda:0")
+            device: Device to run model on ("cpu", "cuda:0", or "mps")
+                   Note: MPS (Apple Silicon) may not be supported by FunASR
             vad_max_single_segment_time: Max single segment time for VAD (ms)
             batch_size_s: Batch size in seconds for long audio processing
             merge_vad: Whether to merge VAD segments
             merge_length_s: Length threshold for merging segments (seconds)
         """
         self.model_dir = Path(model_dir)
-        self.device = device
+
+        # 智能设备选择 (优先级: CUDA > CPU)
+        # 注意: FunASR 可能不支持 MPS, 如果用户指定 mps 则尝试使用
+        if device == "auto":
+            import torch
+
+            if torch.cuda.is_available():
+                self.device = "cuda"
+                logger.info("FunASR: CUDA GPU detected, using CUDA acceleration")
+            else:
+                # FunASR 对 MPS 支持不确定, 默认使用 CPU
+                self.device = "cpu"
+                logger.info("FunASR: Using CPU (MPS support uncertain for FunASR)")
+        else:
+            self.device = device
+            if device == "mps":
+                logger.warning(
+                    "FunASR MPS support is experimental. "
+                    "If errors occur, please use device='cpu' or 'cuda'"
+                )
+
         self.vad_max_single_segment_time = vad_max_single_segment_time
         self.batch_size_s = batch_size_s
         self.merge_vad = merge_vad

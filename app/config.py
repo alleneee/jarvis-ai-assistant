@@ -168,7 +168,7 @@ class VoiceConfig(BaseModel):
     )
     asr_device: str = Field(
         default="cpu",
-        description="ASR 推理设备 (cpu 或 cuda:0)",
+        description="ASR 推理设备 (cpu, cuda:0, mps, 或 auto=自动选择)",
     )
     asr_vad_max_single_segment_time: int = Field(
         default=30000,
@@ -245,6 +245,10 @@ class VoiceConfig(BaseModel):
         ge=0.5,
         le=2.0,
         description="默认 Kokoro 语速",
+    )
+    kokoro_device: str = Field(
+        default="cpu",
+        description="Kokoro TTS 推理设备 (cpu, cuda, mps, 或 auto=自动选择)",
     )
 
     # 通用音频配置
