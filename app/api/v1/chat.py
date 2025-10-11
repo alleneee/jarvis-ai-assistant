@@ -60,7 +60,8 @@ async def _handle_sync_chat(request: ChatRequest, agent: ChatAgent) -> ChatRespo
         stream=False,
         temperature=request.temperature,
         max_tokens=request.max_tokens,
-        include_history=len(request.conversation_history) > 0,
+        session_id=request.session_id,
+        conversation_history=request.conversation_history,
     )
 
     return ChatResponse(
@@ -83,7 +84,8 @@ async def _handle_stream_chat(request: ChatRequest, agent: ChatAgent) -> Streami
                 stream=True,
                 temperature=request.temperature,
                 max_tokens=request.max_tokens,
-                include_history=len(request.conversation_history) > 0,
+                session_id=request.session_id,
+                conversation_history=request.conversation_history,
             )
 
             async for chunk in stream_iterator:

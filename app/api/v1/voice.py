@@ -11,7 +11,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status
 
 from app.api.deps import get_chat_agent
-from app.core.exceptions import VoiceException
+from app.voice.exceptions import VoiceException
 from app.schemas.voice import (
     SynthesizeRequest,
     SynthesizeResponse,

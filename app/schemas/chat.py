@@ -17,6 +17,7 @@ class ChatRequest(BaseModel):
 
     message: str = Field(..., min_length=1, max_length=10000, description="用户消息")
     model: str | None = Field(default=None, description="指定使用的模型")
+    session_id: str | None = Field(default=None, description="会话 ID，用于跨请求持久对话")
     stream: bool = Field(default=False, description="是否使用流式响应")
     temperature: float | None = Field(default=None, ge=0.0, le=2.0, description="温度参数（可选）")
     max_tokens: int | None = Field(default=None, ge=1, description="最大 token 数（可选）")
@@ -28,6 +29,7 @@ class ChatRequest(BaseModel):
                 {
                     "message": "你好，请介绍一下你自己",
                     "model": "deepseek/deepseek-chat",
+                    "session_id": "user-123",
                     "stream": False,
                     "temperature": 0.7,
                 }
