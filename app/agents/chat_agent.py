@@ -12,8 +12,8 @@ from agno.tools.exa import ExaTools
 from app.agents.base import BaseAgent
 from app.agents.memory import MemoryStoreBase, create_memory_store
 from app.agents.memory_v2 import MemoryManager
-from app.api.deps import get_embedding_model
 from app.config import Settings
+from app.core.embeddings import get_embedding_model
 from app.core.exceptions import AgentExecutionError, AgentValidationError
 from app.core.llm_wrapper import AgnoLLMWrapper
 from app.schemas.chat import Message, StreamChunk, UsageInfo

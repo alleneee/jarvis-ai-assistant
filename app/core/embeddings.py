@@ -413,3 +413,51 @@ class LocalBGEEmbeddings:
             convert_to_numpy=True,
         )
         return result
+
+
+def get_embedding_model():
+    """
+    根据配置获取 Embedding 模型实例.
+
+    Returns:
+        Embedding 模型实例 (LiteLLMEmbeddings, DashScopeEmbeddings, 或 LocalBGEEmbeddings)
+
+    Raises:
+        ValueError: 如果 embedding_type 配置无效
+    """
+    from app.config import get_settings
+
+    settings = get_settings()
+    memory_config = settings.memory_v2_config
+
+    embedding_type = memory_config.embedding_type.lower()
+
+    if embedding_type == "local":
+        # 使用本地 BGE 模型
+        logger.info(
+            f"Using LocalBGE embeddings: path={memory_config.bge_model_path}, "
+            f"device={memory_config.bge_device}"
+        )
+        return LocalBGEEmbeddings(
+            model_path=memory_config.bge_model_path,
+            device=memory_config.bge_device,
+            normalize_embeddings=memory_config.bge_normalize,
+        )
+
+    elif embedding_type == "api":
+        # 优先使用百炼,如果未配置则使用 LiteLLM
+        if settings.dashscope_api_key:
+            logger.info(f"Using DashScope embeddings: model={settings.dashscope_embedding_model}")
+            return DashScopeEmbeddings(
+                model=settings.dashscope_embedding_model,
+                api_key=settings.dashscope_api_key,
+                base_url=settings.dashscope_base_url,
+            )
+        else:
+            logger.info(f"Using LiteLLM embeddings: model={memory_config.embedding_model}")
+            return LiteLLMEmbeddings(
+                model=memory_config.embedding_model,
+            )
+
+    else:
+        raise ValueError(f"Invalid embedding_type: {embedding_type}. Must be 'api' or 'local'")

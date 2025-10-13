@@ -294,13 +294,13 @@ class Settings(BaseSettings):
     reload: bool = Field(default=False, description="热重载")
 
     # ========== CORS 配置 ==========
-    cors_origins: list[str] = Field(
+    cors_origins: str | list[str] = Field(
         default=["http://localhost:3000", "http://localhost:8000"],
         description="允许的跨域源",
     )
     cors_credentials: bool = Field(default=True, description="允许携带凭证")
-    cors_methods: list[str] = Field(default=["*"], description="允许的 HTTP 方法")
-    cors_headers: list[str] = Field(default=["*"], description="允许的 HTTP 头")
+    cors_methods: str | list[str] = Field(default=["*"], description="允许的 HTTP 方法")
+    cors_headers: str | list[str] = Field(default=["*"], description="允许的 HTTP 头")
 
     # ========== LiteLLM 配置 ==========
     deepseek_api_key: str = Field(default="", description="DeepSeek API Key")
@@ -339,7 +339,7 @@ class Settings(BaseSettings):
     max_tokens: int = Field(default=4096, ge=1, description="最大 token 数")
     temperature: float = Field(default=0.7, ge=0.0, le=2.0, description="温度参数")
     stream_enabled: bool = Field(default=True, description="是否启用流式响应")
-    fallback_models: list[str] = Field(default=[], description="备用模型列表 (按优先级排序)")
+    fallback_models: str | list[str] = Field(default=[], description="备用模型列表 (按优先级排序)")
 
     # ========== Agent 配置 ==========
     agent_max_iterations: int = Field(default=5, ge=1, description="Agent 最大迭代次数")
@@ -373,6 +373,28 @@ class Settings(BaseSettings):
         """解析 CORS origins,支持逗号分隔的字符串."""
         if isinstance(v, str):
             return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
+
+    @field_validator("cors_methods", mode="before")
+    @classmethod
+    def parse_cors_methods(cls, v: str | list[str]) -> list[str]:
+        """解析 CORS methods,支持逗号分隔的字符串或 * 通配符."""
+        if isinstance(v, str):
+            # 如果是单个 *,返回通配符列表
+            if v.strip() == "*":
+                return ["*"]
+            return [method.strip() for method in v.split(",") if method.strip()]
+        return v
+
+    @field_validator("cors_headers", mode="before")
+    @classmethod
+    def parse_cors_headers(cls, v: str | list[str]) -> list[str]:
+        """解析 CORS headers,支持逗号分隔的字符串或 * 通配符."""
+        if isinstance(v, str):
+            # 如果是单个 *,返回通配符列表
+            if v.strip() == "*":
+                return ["*"]
+            return [header.strip() for header in v.split(",") if header.strip()]
         return v
 
     @field_validator("fallback_models", mode="before")
